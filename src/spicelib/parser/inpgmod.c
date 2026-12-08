@@ -43,7 +43,7 @@ extern NGHASHPTR modtabhash;
 
 
 static IFparm *
-find_model_parameter(const char *name, IFdevice *device)
+find_model_parameter_scan(const char *name, IFdevice *device)
 {
     IFparm *p = device->modelParms;
     IFparm *p_end = p + *(device->numModelParms);
@@ -53,6 +53,77 @@ find_model_parameter(const char *name, IFdevice *device)
             return p;
 
     return NULL;
+}
+
+
+/* Card #2989: find_model_parameter() compared the name with every keyword of the device's model table
+   (about 1000 for BSIM4) for every parameter of every model card made; a PDK netlist makes thousands of
+   cards. A hash keyword -> first matching entry is built per device on first use (first match kept, so
+   aliases resolve as before) and rebuilt if the device's table changes. MODPARM_SCAN=1 keeps the scan;
+   a build with -DMODPARM_SELFCHECK compares both on every lookup. */
+#define MODPARM_CACHE 64
+
+static struct {
+    IFdevice *device;
+    IFparm *parms;
+    int num;
+    NGHASHPTR tab;
+} modparm_cache[MODPARM_CACHE];
+static int modparm_ncache = 0;
+
+static NGHASHPTR
+modparm_table(IFdevice *device)
+{
+    int i, n = *(device->numModelParms);
+    NGHASHPTR tab;
+
+    for (i = 0; i < modparm_ncache; i++)
+        if (modparm_cache[i].device == device) {
+            if (modparm_cache[i].parms == device->modelParms && modparm_cache[i].num == n)
+                return modparm_cache[i].tab;
+            break;  /* table changed: rebuild in this slot */
+        }
+
+    if (i == modparm_ncache) {
+        if (modparm_ncache == MODPARM_CACHE)
+            return NULL;    /* cache full: caller scans */
+        modparm_ncache++;
+    } else {
+        nghash_free(modparm_cache[i].tab, NULL, NULL);
+    }
+
+    tab = nghash_init(n > NGHASH_MIN_SIZE ? n : NGHASH_MIN_SIZE);
+    for (int k = 0; k < n; k++) {
+        IFparm *p = device->modelParms + k;
+        if (p->keyword && !nghash_find(tab, p->keyword))
+            nghash_insert(tab, p->keyword, p);
+    }
+    modparm_cache[i].device = device;
+    modparm_cache[i].parms = device->modelParms;
+    modparm_cache[i].num = n;
+    modparm_cache[i].tab = tab;
+    return tab;
+}
+
+
+static IFparm *
+find_model_parameter(const char *name, IFdevice *device)
+{
+    static int scan = -1;
+    NGHASHPTR tab;
+    IFparm *p;
+
+    if (scan < 0)
+        scan = getenv("MODPARM_SCAN") ? 1 : 0;
+    if (scan || !name || !(tab = modparm_table(device)))
+        return find_model_parameter_scan(name, device);
+
+    p = (IFparm *) nghash_find(tab, (void *) name);
+#ifdef MODPARM_SELFCHECK
+    if (p != find_model_parameter_scan(name, device))
+        fprintf(stderr, "MODPARM_MISMATCH %s %s\n", device->name, name);
+#endif
+    return p;
 }
 
 
