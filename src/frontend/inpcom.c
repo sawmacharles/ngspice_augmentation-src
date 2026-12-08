@@ -175,6 +175,7 @@ static void inp_fix_agauss_in_param(struct card *deck, char *fcn);
 static int inp_vdmos_model(struct card *deck);
 static void inp_check_syntax(struct card *deck);
 static char *skip_token(const char *s);
+static int identifier_char(char c); /* Card #2895: defined below, used by the param-scan helpers */
 
 static char *inp_spawn_brace(char *s);
 
@@ -5608,6 +5609,261 @@ static char *ya_search_identifier(
 static void inp_quote_params(struct card *s_c, struct card *e_c,
         struct dependency *deps, int num_params);
 
+
+/* ------------------------------------------------------------------
+   Card #2895: the two quadratic parameter scans (inp_sort_params and
+   inp_quote_params) used to call strstr once per parameter per line.
+   A parameter name made only of identifier chars ('_' or alnum) can only
+   match a line where it equals a whole run of identifier chars, because
+   both search_plain_identifier() and ya_search_identifier() require
+   non-identifier chars on both sides of a match. So a hash of the param
+   names replaces the per-parameter strstr: cut the line into identifier
+   runs, look each run up, and confirm the few hits with the old search.
+   INPSORT_OLD=1 restores the old code paths unchanged.
+   ------------------------------------------------------------------ */
+
+/* Card #2895: environment switch, read once. */
+static int inpsort_old_mode(void)
+{
+    static int old = -1;
+    if (old < 0)
+        old = getenv("INPSORT_OLD") ? 1 : 0;
+    return old;
+}
+
+/* Card #2895: true if 'name' is a non-empty run of identifier chars. */
+static bool inp_name_is_identifier(const char *name)
+{
+    if (*name == '\0')
+        return FALSE;
+    for (; *name; name++)
+        if (!identifier_char(*name))
+            return FALSE;
+    return TRUE;
+}
+
+/* Card #2895: int comparator for qsort. */
+static int inp_cmp_int(const void *a, const void *b)
+{
+    return (*(const int *) a) - (*(const int *) b);
+}
+
+/* Card #2895: old O(n^2) skip + dependency computation (reference). */
+static void inp_param_deps_old(struct dependency *deps, int num_params)
+{
+    int i, j, ind;
+
+    for (i = 0; i < num_params; i++) {
+        for (j = i + 1; j < num_params; j++)
+            if (strcmp(deps[i].param_name, deps[j].param_name) == 0)
+                break;
+        if (j < num_params)
+            deps[i].skip = 1;
+    }
+
+    for (i = 0; i < num_params; i++)
+        if (!deps[i].skip) {
+            char *param = deps[i].param_name;
+            for (j = 0; j < num_params; j++)
+                if (j != i &&
+                        search_plain_identifier(deps[j].param_str, param)) {
+                    for (ind = 0; deps[j].depends_on[ind]; ind++)
+                        ;
+                    deps[j].depends_on[ind++] = param;
+                    if (ind == DEPENDSON) {
+                        fprintf(stderr, "Error in netlist: Too many parameter dependencies (> %d)\n", ind);
+                        fprintf(stderr, "    Please check your netlist.\n");
+                        controlled_exit(EXIT_BAD);
+                    }
+                    deps[j].depends_on[ind] = NULL;
+                }
+        }
+}
+
+/* Card #2895: new hash-based skip + dependency computation. */
+static void inp_param_deps_new(struct dependency *deps, int num_params)
+{
+    NGHASHPTR seen = NULL;
+    NGHASHPTR byname = NULL;
+    int *nonid = NULL;
+    int *cand = NULL;
+    int *seen_gen = NULL;
+    int num_nonid = 0, i, j, ind, gen = 0;
+    int sz = num_params > 0 ? num_params : 1;
+
+    nonid = TMALLOC(int, sz);
+    cand = TMALLOC(int, sz);
+    seen_gen = TMALLOC(int, sz);
+    for (i = 0; i < num_params; i++)
+        seen_gen[i] = 0;
+
+    /* duplicate check by hash, walked from the last param down: a name
+       already in the hash has an equal name at a larger index. */
+    seen = nghash_init(num_params > NGHASH_MIN_SIZE ? num_params
+                                            : NGHASH_MIN_SIZE);
+    for (i = num_params - 1; i >= 0; i--) {
+        if (nghash_find(seen, deps[i].param_name)) {
+            deps[i].skip = 1;
+        } else {
+            nghash_insert(seen, deps[i].param_name,
+                    (void *) (intptr_t) (i + 1));
+        }
+    }
+    nghash_free(seen, NULL, NULL);
+
+    /* name -> index over the non-skipped params (names are unique there);
+       names holding a non-identifier char go to a small list. */
+    byname = nghash_init(num_params > NGHASH_MIN_SIZE ? num_params
+                                            : NGHASH_MIN_SIZE);
+    for (i = 0; i < num_params; i++) {
+        if (deps[i].skip)
+            continue;
+        if (inp_name_is_identifier(deps[i].param_name))
+            nghash_insert(byname, deps[i].param_name,
+                    (void *) (intptr_t) (i + 1));
+        else
+            nonid[num_nonid++] = i;
+    }
+
+    for (j = 0; j < num_params; j++) {
+        char *p = deps[j].param_str;
+        int ncand = 0;
+
+        gen++;
+        /* cut param_str into maximal identifier runs, look each up */
+        while (*p) {
+            if (identifier_char(*p)) {
+                char *run = p;
+                char save;
+                void *d;
+                while (*p && identifier_char(*p))
+                    p++;
+                save = *p;
+                *p = '\0';
+                d = nghash_find(byname, run);
+                *p = save;
+                if (d) {
+                    int idx = (int) (intptr_t) d - 1;
+                    if (seen_gen[idx] != gen) {
+                        seen_gen[idx] = gen;
+                        cand[ncand++] = idx;
+                    }
+                }
+            } else {
+                p++;
+            }
+        }
+        /* the non-identifier-name params are always candidates */
+        for (i = 0; i < num_nonid; i++) {
+            int idx = nonid[i];
+            if (seen_gen[idx] != gen) {
+                seen_gen[idx] = gen;
+                cand[ncand++] = idx;
+            }
+        }
+        /* ascending order, then confirm each with the old search */
+        qsort(cand, ncand, sizeof(int), inp_cmp_int);
+        for (i = 0; i < ncand; i++) {
+            int idx = cand[i];
+            if (idx != j &&
+                    search_plain_identifier(deps[j].param_str,
+                            deps[idx].param_name)) {
+                for (ind = 0; deps[j].depends_on[ind]; ind++)
+                    ;
+                deps[j].depends_on[ind++] = deps[idx].param_name;
+                if (ind == DEPENDSON) {
+                    fprintf(stderr, "Error in netlist: Too many parameter dependencies (> %d)\n", ind);
+                    fprintf(stderr, "    Please check your netlist.\n");
+                    controlled_exit(EXIT_BAD);
+                }
+                deps[j].depends_on[ind] = NULL;
+            }
+        }
+    }
+
+    nghash_free(byname, NULL, NULL);
+    tfree(nonid);
+    tfree(cand);
+    tfree(seen_gen);
+}
+
+/* Card #2895: quote the params in one device line. 'cand' lists the param
+   indices to process (ascending); the loop body is the one from the old
+   inp_quote_params(). The input 'line' is not freed here; the returned line
+   must be freed by the caller when it differs from 'line'. */
+static char *inp_quote_one_line(char *line, struct dependency *deps,
+        int num_params, int num_terminals, const int *cand, int ncand)
+{
+    char *curr_line = line;
+    /* Card #2060: where the search starts (after the terminals and the token
+       after them) was found again for every parameter, num_params times per
+       line; it is found once and again only after the line was rewritten.
+       INPQUOTE_OLD=1 keeps the per-parameter skip. */
+    static int quote_old = -1;
+    char *start_line = NULL;
+    ptrdiff_t start_off = 0;
+    int i, j, ci;
+
+    if (quote_old < 0)
+        quote_old = getenv("INPQUOTE_OLD") ? 1 : 0;
+
+    for (ci = 0; ci < ncand; ci++) {
+        i = cand[ci];
+
+        char *s = curr_line;
+
+        if (quote_old || start_line != curr_line) {
+            for (j = 0; j < num_terminals + 1; j++)
+                s = skip_token(s);
+            start_line = curr_line;
+            start_off = s - curr_line;
+        } else {
+            s = curr_line + start_off;
+        }
+
+        while ((s = ya_search_identifier(
+                        s, deps[i].param_name, curr_line)) != NULL) {
+
+            char *rest = s + strlen(deps[i].param_name);
+
+            if (s > curr_line && (isspace_c(s[-1]) || s[-1] == '=' || s[-1] == ',') &&
+                    (isspace_c(*rest) || *rest == '\0'  || *rest == ',' || *rest == ')')) {
+                int prefix_len;
+
+                if (isspace_c(s[-1])) {
+                    s = skip_back_ws(s, curr_line);
+                    if (s > curr_line && s[-1] == '{')
+                        s--;
+                }
+
+                if (isspace_c(*rest)) {
+                    /* possible case: "{  length }" -> {length} */
+                    rest = skip_ws(rest);
+                    if (*rest == '}')
+                        rest++;
+                    else
+                        rest--;
+                }
+
+                prefix_len = (int) (s - curr_line);
+
+                {
+                    char *new_line = tprintf("%.*s {%s}%s", prefix_len, curr_line,
+                            deps[i].param_name, rest);
+                    if (curr_line != line)
+                        tfree(curr_line);
+                    curr_line = new_line;
+                }
+                s = curr_line + prefix_len + strlen(deps[i].param_name) +
+                        3;
+            }
+            else {
+                s += strlen(deps[i].param_name);
+            }
+        }
+    }
+    return curr_line;
+}
 /* sort parameters based on parameter dependencies */
 
 static void inp_sort_params(struct card *param_cards,
@@ -5650,34 +5906,53 @@ static void inp_sort_params(struct card *param_cards,
     // look for duplicately defined parameters and mark earlier one to skip
     // param list is ordered as defined in netlist
 
-    skipped = 0;
-    for (i = 0; i < num_params; i++) {
-        for (j = i + 1; j < num_params; j++)
-            if (strcmp(deps[i].param_name, deps[j].param_name) == 0)
-                break;
-        if (j < num_params) {
-            deps[i].skip = 1;
-            skipped++;
+    /* Card #2895: the skip + dependency computation, by hash of the param
+       names instead of a strstr per parameter. INPSORT_OLD=1 keeps the old
+       quadratic code. */
+    if (inpsort_old_mode()) {
+        inp_param_deps_old(deps, num_params);
+    } else {
+        inp_param_deps_new(deps, num_params);
+#ifdef INPSORT_SELFCHECK
+        {
+            /* self-check: the new result must equal the old one */
+            struct dependency *old_deps =
+                    TMALLOC(struct dependency, num_params > 0 ? num_params : 1);
+            int k, bad_i;
+            memcpy(old_deps, deps, sizeof(struct dependency) * (size_t) num_params);
+            for (i = 0; i < num_params; i++) {
+                old_deps[i].skip = 0;
+                old_deps[i].depends_on[0] = NULL;
+            }
+            inp_param_deps_old(old_deps, num_params);
+            for (i = 0; i < num_params; i++) {
+                bad_i = 0;
+                if (old_deps[i].skip != deps[i].skip)
+                    bad_i = 1;
+                else {
+                    for (k = 0; k < DEPENDSON; k++) {
+                        if (old_deps[i].depends_on[k] == NULL
+                                && deps[i].depends_on[k] == NULL)
+                            break;
+                        if (old_deps[i].depends_on[k] != deps[i].depends_on[k]) {
+                            bad_i = 1;
+                            break;
+                        }
+                    }
+                }
+                if (bad_i)
+                    fprintf(stderr, "INPSORT_MISMATCH inp_sort_params %s\n",
+                            deps[i].param_name);
+            }
+            tfree(old_deps);
         }
+#endif
     }
 
+    skipped = 0;
     for (i = 0; i < num_params; i++)
-        if (!deps[i].skip) {
-            char *param = deps[i].param_name;
-            for (j = 0; j < num_params; j++)
-                if (j != i &&
-                        search_plain_identifier(deps[j].param_str, param)) {
-                    for (ind = 0; deps[j].depends_on[ind]; ind++)
-                        ;
-                    deps[j].depends_on[ind++] = param;
-                    if (ind == DEPENDSON) {
-                        fprintf(stderr, "Error in netlist: Too many parameter dependencies (> %d)\n", ind);
-                        fprintf(stderr, "    Please check your netlist.\n");
-                        controlled_exit(EXIT_BAD);
-                    }
-                    deps[j].depends_on[ind] = NULL;
-                }
-        }
+        if (deps[i].skip)
+            skipped++;
 
     max_level = 0;
     for (i = 0; i < num_params; i++) {
@@ -8899,13 +9174,55 @@ static void inp_quote_params(struct card *c, struct card *end_c,
         struct dependency *deps, int num_params)
 {
     bool in_control = FALSE;
+    /* Card #2895: a name->index hash over the param names plus the list of
+       names that hold a non-identifier char, built once per call. For each
+       device line the candidate params are then the names that equal a whole
+       identifier run of the line (hash) plus the non-identifier names, so the
+       strstr-per-parameter scan is replaced by a hash lookup per run.
+       INPSORT_OLD=1 restores the old code. */
+    NGHASHPTR q_byname = NULL;
+    int *q_nonid = NULL;
+    int q_num_nonid = 0;
+    int *q_cand = NULL;
+    int *q_seen = NULL;
+    int *q_all = NULL;
+    int q_gen = 0;
+    int hi;
+    bool need_q_all;
 
     if (cp_getvar("no_auto_braces", CP_BOOL, NULL, 0))
         return;
 
+    need_q_all = inpsort_old_mode();
+#ifdef INPSORT_SELFCHECK
+    need_q_all = TRUE;   /* the self-check always compares against the old path */
+#endif
+
+    if (!inpsort_old_mode()) {
+        q_byname = nghash_init(num_params > NGHASH_MIN_SIZE ? num_params
+                                                    : NGHASH_MIN_SIZE);
+        q_cand = TMALLOC(int, num_params > 0 ? num_params : 1);
+        q_seen = TMALLOC(int, num_params > 0 ? num_params : 1);
+        if (num_params > 0)
+            q_nonid = TMALLOC(int, num_params);
+        for (hi = 0; hi < num_params; hi++) {
+            q_seen[hi] = 0;
+            if (inp_name_is_identifier(deps[hi].param_name))
+                nghash_insert(q_byname, deps[hi].param_name,
+                        (void *) (intptr_t) (hi + 1));
+            else
+                q_nonid[q_num_nonid++] = hi;
+        }
+    }
+    if (need_q_all) {
+        q_all = TMALLOC(int, num_params > 0 ? num_params : 1);
+        for (hi = 0; hi < num_params; hi++)
+            q_all[hi] = hi;
+    }
+
     for (; c && c != end_c; c = c->nextcard) {
 
-        int i, j, num_terminals;
+        int num_terminals;
 
         char *curr_line = c->line;
 
@@ -8933,66 +9250,76 @@ static void inp_quote_params(struct card *c, struct card *end_c,
         if (strchr("fhmouydqjzswx", *curr_line))
             num_terminals++;
 
-        /* Card #2060: where the search starts (after the terminals and the token after them) was found again
-           for every parameter, num_params times per line; it is found once and again only after the line was
-           rewritten. INPQUOTE_OLD=1 keeps the per-parameter skip. */
-        static int quote_old = -1;
-        char *start_line = NULL;
-        ptrdiff_t start_off = 0;
-        if (quote_old < 0)
-            quote_old = getenv("INPQUOTE_OLD") ? 1 : 0;
+        /* Card #2895: only the params that can occur in this line are tried.
+           inp_quote_one_line() confirms each candidate with the old search, so
+           the rewritten line is unchanged. */
+        {
+            int *cand;
+            int ncand = 0, ci;
+            char *orig_for_check = NULL;
 
-        for (i = 0; i < num_params; i++) {
+#ifdef INPSORT_SELFCHECK
+            orig_for_check = copy(curr_line);
+#endif
 
-            char *s = curr_line;
-
-            if (quote_old || start_line != curr_line) {
-                for (j = 0; j < num_terminals + 1; j++)
-                    s = skip_token(s);
-                start_line = curr_line;
-                start_off = s - curr_line;
+            if (inpsort_old_mode()) {
+                cand = q_all;
+                ncand = num_params;
             } else {
-                s = curr_line + start_off;
+                char *p = curr_line;
+                cand = q_cand;
+                q_gen++;
+                while (*p) {
+                    if (identifier_char(*p)) {
+                        char *run = p;
+                        char save;
+                        void *d;
+                        while (*p && identifier_char(*p))
+                            p++;
+                        save = *p;
+                        *p = '\0';
+                        d = nghash_find(q_byname, run);
+                        *p = save;
+                        if (d) {
+                            int idx = (int) (intptr_t) d - 1;
+                            if (q_seen[idx] != q_gen) {
+                                q_seen[idx] = q_gen;
+                                cand[ncand++] = idx;
+                            }
+                        }
+                    } else {
+                        p++;
+                    }
+                }
+                for (ci = 0; ci < q_num_nonid; ci++) {
+                    int idx = q_nonid[ci];
+                    if (q_seen[idx] != q_gen) {
+                        q_seen[idx] = q_gen;
+                        cand[ncand++] = idx;
+                    }
+                }
+                qsort(cand, ncand, sizeof(int), inp_cmp_int);
             }
 
-            while ((s = ya_search_identifier(
-                            s, deps[i].param_name, curr_line)) != NULL) {
-
-                char *rest = s + strlen(deps[i].param_name);
-
-                if (s > curr_line && (isspace_c(s[-1]) || s[-1] == '=' || s[-1] == ',') &&
-                        (isspace_c(*rest) || *rest == '\0'  || *rest == ',' || *rest == ')')) {
-                    int prefix_len;
-
-                    if (isspace_c(s[-1])) {
-                        s = skip_back_ws(s, curr_line);
-                        if (s > curr_line && s[-1] == '{')
-                            s--;
-                    }
-
-                    if (isspace_c(*rest)) {
-                        /* possible case: "{  length }" -> {length} */
-                        rest = skip_ws(rest);
-                        if (*rest == '}')
-                            rest++;
-                        else
-                            rest--;
-                    }
-
-                    prefix_len = (int) (s - curr_line);
-
-                    curr_line = tprintf("%.*s {%s}%s", prefix_len, curr_line,
-                            deps[i].param_name, rest);
-                    s = curr_line + prefix_len + strlen(deps[i].param_name) +
-                            3;
-
-                    tfree(c->line);
-                    c->line = curr_line;
-                }
-                else {
-                    s += strlen(deps[i].param_name);
-                }
+            curr_line = inp_quote_one_line(curr_line, deps, num_params,
+                    num_terminals, cand, ncand);
+            if (curr_line != c->line) {
+                tfree(c->line);
+                c->line = curr_line;
             }
+
+#ifdef INPSORT_SELFCHECK
+            {
+                char *old_line = inp_quote_one_line(orig_for_check, deps,
+                        num_params, num_terminals, q_all, num_params);
+                if (strcmp(old_line, c->line) != 0)
+                    fprintf(stderr, "INPSORT_MISMATCH inp_quote_params %s\n",
+                            c->line);
+                if (old_line != orig_for_check)
+                    tfree(old_line);
+                tfree(orig_for_check);
+            }
+#endif
         }
         /* Now check if we have nested {..{  }...}, which is not accepted by numparam code.
            Replace the inner { } by ( ). Do this only when this is not a behavioral device
@@ -9019,6 +9346,18 @@ static void inp_quote_params(struct card *c, struct card *end_c,
             }
         }
     }
+
+    /* Card #2895: cleanup */
+    if (q_byname)
+        nghash_free(q_byname, NULL, NULL);
+    if (q_nonid)
+        tfree(q_nonid);
+    if (q_cand)
+        tfree(q_cand);
+    if (q_seen)
+        tfree(q_seen);
+    if (q_all)
+        tfree(q_all);
 }
 
 /* VDMOS special:
