@@ -563,3 +563,12 @@ Before a netlist is expanded, ngspice sorts the `.param` lines by their dependen
 
 - `543a70556` build (#2557): list fork files in Makefile.am so make dist ships them
 - `1269fa318` inpcom (#2895): param scans by identifier hash, not strstr per param
+
+
+## s170 — faster model cards
+
+1 commit.
+
+Each parameter on a `.model` card was found by comparing its name with every parameter the device knows, in table order: about 1000 names for BSIM4, for every parameter of every card. A PDK netlist makes thousands of cards (sky130 copies its binned cards into the subcircuit instances that can use them), so on a 5120-transistor sky130 netlist this was about a quarter of the set-up time. Each device now gets a hash table of its parameter names on first use; the first entry with a name wins, as in the old search, so aliases resolve as before. The netlist set-up is about 1.1 s shorter on that netlist (run 19.3 s -> 18.2 s, same iterations and measurements). `MODPARM_SCAN=1` keeps the old search; a build with `-DMODPARM_SELFCHECK` runs both on every lookup and reports any difference (none over the test decks).
+
+- `ba28e5141` parser (#2989): model parameter lookup by hash, not a strcmp scan of the table
