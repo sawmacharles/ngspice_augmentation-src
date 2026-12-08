@@ -551,3 +551,15 @@ With `rgatemod=3` the overlap charge at B4SOI's internal gate node is qgmid = cg
 New test suite: `test_b4soi_rgate3` (70 suites).
 
 - `428fe199a` B4SOI rgatemod=3 (#2096): the cgeo term in the internal gate node's companion current
+
+
+## s169 — faster netlist reading; make dist complete
+
+2 commits.
+
+Before a netlist is expanded, ngspice sorts the `.param` lines by their dependencies and puts braces around parameter names used on device lines. Both steps searched for every parameter name in every line with `strstr`, so the time grew with the number of parameters times the number of lines; a PDK library such as sky130 has thousands of each. A parameter name made of letters, digits and `_` can only match where it is a whole name in the line, so each line is now cut into names once and the names are looked up in a hash table; every hit is still confirmed with the old search, in the old order, so the result is the same text. On a 5120-transistor sky130 netlist netlist loading went from 2.0 s to 0.2 s and the run from 21 s to 19 s, with the same iterations and measurements. `INPSORT_OLD=1` keeps the old search; a build with `-DINPSORT_SELFCHECK` runs both and reports any difference (none over the test decks).
+
+`make dist` left out four headers the fork added (`stbdefs.h`, `pssshoot.h`, `pacshoot.h`, `capflat.h`) because they were not listed in their `Makefile.am`, so a tarball made by `make dist` did not build. They are listed now.
+
+- `543a70556` build (#2557): list fork files in Makefile.am so make dist ships them
+- `1269fa318` inpcom (#2895): param scans by identifier hash, not strstr per param
