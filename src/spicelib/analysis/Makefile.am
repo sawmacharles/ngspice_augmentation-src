@@ -113,7 +113,9 @@ libckt_la_SOURCES += \
 		pssshoot.c	\
 		psseigen.c	\
 		pacshoot.c	\
-		pssenv.c
+		pssenv.c	\
+		pssshoot.h	\
+		pacshoot.h
 endif
 
 if SP_WANTED

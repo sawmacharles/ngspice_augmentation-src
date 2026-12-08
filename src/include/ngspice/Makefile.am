@@ -113,6 +113,7 @@ noinst_HEADERS = \
 	smpdefs.h	\
 	spardefs.h	\
 	sperror.h	\
+	stbdefs.h	\
 	spmatrix.h	\
 	stringskip.h	\
 	stringutil.h	\

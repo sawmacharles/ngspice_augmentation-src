@@ -12,6 +12,7 @@ libcap_la_SOURCES =	\
 	capinit.c	\
 	capinit.h	\
 	capitf.h	\
+	capflat.h	\
 	capload.c	\
 	capmask.c	\
 	capmpar.c	\
