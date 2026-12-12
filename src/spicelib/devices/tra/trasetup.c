@@ -58,9 +58,12 @@ TRAsetup(SMPmatrix *matrix, GENmodel *inModel, CKTcircuit *ckt, int *state)
                 here->TRAintNode2 = tmp->number;
             }
 
-            /* allocate the delay table */
+            /* allocate the delay table; an earlier run may have left one, and
+             * its length does not hold for the new table */
+            FREE(here->TRAdelays);
             here->TRAdelays = TMALLOC(double, 15);
             here->TRAallocDelay = 4;
+            here->TRAsizeDelay = 0;
 
 /* macro to make elements with built in test for out of memory */
 #define TSTALLOC(ptr,first,second) \
