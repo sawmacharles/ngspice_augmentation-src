@@ -1334,6 +1334,72 @@ static INPparseNode *mkinode(char *name)
     return (p);
 }
 
+/* Value of an expression made of numbers and + - * / ^ only. scale is the
+   size of the largest term in it, to judge rounding errors after a
+   subtraction. Returns FALSE if there is anything else in the expression. */
+
+static bool constant_value(const INPparseNode *p, double *value, double *scale)
+{
+    double v1, v2, s1, s2;
+
+    if (!p)
+        return FALSE;
+
+    switch (p->type) {
+    case PT_CONSTANT:
+        *value = p->constant;
+        *scale = fabs(*value);
+        return TRUE;
+
+    case PT_FUNCTION:
+        if (p->funcnum != PTF_UMINUS ||
+                !constant_value(p->left, value, scale))
+            return FALSE;
+        *value = -*value;
+        return TRUE;
+
+    case PT_PLUS:
+    case PT_MINUS:
+    case PT_TIMES:
+    case PT_DIVIDE:
+    case PT_POWER:
+        if (!constant_value(p->left, &v1, &s1) ||
+                !constant_value(p->right, &v2, &s2))
+            return FALSE;
+        if (p->type == PT_PLUS || p->type == PT_MINUS) {
+            *value = p->type == PT_PLUS ? v1 + v2 : v1 - v2;
+            *scale = MAX(s1, s2);
+        }
+        else {
+            *value = p->type == PT_TIMES ? v1 * v2 :
+                p->type == PT_DIVIDE ? v1 / v2 : pow(v1, v2);
+            *scale = fabs(*value);
+        }
+        return TRUE;
+
+    default:
+        return FALSE;
+    }
+}
+
+
+/* The difference arg1 - arg2 for a comparison. A parameter arrives here as
+   3.000000000000000e+00, which INPevaluate() reads as 3.0000000000000004,
+   while the number 3 in the expression gives 3: k==3 was false and k>3 true
+   for k=3. Two constants that differ by rounding only are equal. */
+
+INPparseNode *PT_mkcompare(INPparseNode *arg1, INPparseNode *arg2)
+{
+    double v1, v2, s1, s2;
+
+    if (constant_value(arg1, &v1, &s1) && constant_value(arg2, &v2, &s2) &&
+            fabs(v1 - v2) <= 1e-14 * MAX(s1, s2))
+        return mkfirst(PT_mknnode(0.0), mkfirst(arg1, arg2));
+
+    return PT_mkbnode("-", arg1, arg2);
+}
+
+
 /* Number node. */
 
 INPparseNode *PT_mknnode(double number)

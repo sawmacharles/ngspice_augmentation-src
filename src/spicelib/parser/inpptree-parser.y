@@ -110,12 +110,12 @@ exp:
                                                  PT_mkbnode(",", $1, $3),
                                                  $5)); }
 
-  | exp TOK_EQ exp                    { $$ = PT_mkfnode("eq0", PT_mkbnode("-",$1,$3)); }
-  | exp TOK_NE exp                    { $$ = PT_mkfnode("ne0", PT_mkbnode("-",$1,$3)); }
-  | exp TOK_GT exp                    { $$ = PT_mkfnode("gt0", PT_mkbnode("-",$1,$3)); }
-  | exp TOK_LT exp                    { $$ = PT_mkfnode("lt0", PT_mkbnode("-",$1,$3)); }
-  | exp TOK_GE exp                    { $$ = PT_mkfnode("ge0", PT_mkbnode("-",$1,$3)); }
-  | exp TOK_LE exp                    { $$ = PT_mkfnode("le0", PT_mkbnode("-",$1,$3)); }
+  | exp TOK_EQ exp                    { $$ = PT_mkfnode("eq0", PT_mkcompare($1,$3)); }
+  | exp TOK_NE exp                    { $$ = PT_mkfnode("ne0", PT_mkcompare($1,$3)); }
+  | exp TOK_GT exp                    { $$ = PT_mkfnode("gt0", PT_mkcompare($1,$3)); }
+  | exp TOK_LT exp                    { $$ = PT_mkfnode("lt0", PT_mkcompare($1,$3)); }
+  | exp TOK_GE exp                    { $$ = PT_mkfnode("ge0", PT_mkcompare($1,$3)); }
+  | exp TOK_LE exp                    { $$ = PT_mkfnode("le0", PT_mkcompare($1,$3)); }
 
   | exp TOK_OR exp                    { $$ = PT_mkfnode("ne0",
                                                PT_mkbnode("+",

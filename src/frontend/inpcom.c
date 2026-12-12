@@ -154,6 +154,7 @@ static void inp_meas_current(struct card *card);
 static void inp_meas_control(struct card *card);
 static void inp_dot_if(struct card *deck);
 static char *inp_modify_exp(char *expression);
+static char *find_m_field(const char *line, char **val);
 static struct func_temper *inp_new_func(char *funcname, char *funcbody,
         struct card *card, int *sub_count, int subckt_depth);
 static void inp_delete_funcs(struct func_temper *funcs);
@@ -4331,15 +4332,16 @@ static bool found_mult_param(int num_params, char *param_names[])
 }
 
 
-/* Find the instance parameter m=value in a device line and return a new line
-   with m={m*(value)}, or NULL if the line has no such field. Text inside
+/* Find the instance parameter m=value in a device line. Return a pointer to
+   the 'm' and set val to the start of the value, or return NULL. Text inside
    braces, quotes or parentheses (expressions) is not searched, nor is a
-   comparison m==x. If m is given several times, the last one is used, as
-   the device parser does. */
+   comparison m==x. If m is given several times, the last one is returned, as
+   it is the one used by the device parser. */
 
-static char *multiply_m_field(const char *line)
+static char *find_m_field(const char *line, char **val)
 {
-    const char *p, *field = NULL, *val = NULL, *end = NULL;
+    const char *p;
+    char *field = NULL;
     int depth = 0;
     char quote = '\0';
 
@@ -4358,14 +4360,27 @@ static char *multiply_m_field(const char *line)
             depth--;
         }
         else if (depth == 0 && *p == 'm' && p > line &&
-                (isspace_c(p[-1]) || p[-1] == ',')) {
-            const char *q = skip_ws(p + 1);
+                (isspace_c(p[-1]) || strchr(",})'\"", p[-1]))) {
+            char *q = skip_ws(p + 1);
             if (*q == '=' && q[1] != '=') {
-                field = p;
-                val = skip_ws(q + 1);
+                field = (char *) p;
+                *val = skip_ws(q + 1);
             }
         }
     }
+
+    return field;
+}
+
+
+/* Return a new device line with its m=value replaced by m={m*(value)}, or
+   NULL if the line has no such field. */
+
+static char *multiply_m_field(const char *line)
+{
+    const char *p, *end;
+    char *val = NULL, *field = find_m_field(line, &val);
+    int depth;
 
     if (!field || *val == '\0')
         return NULL;
@@ -6514,11 +6529,10 @@ static char* eval_m(char* line, char* tline) {
     double m;
     char* str_ptr, * m_ptr, * m_str = NULL;
     char* cut_line = line;
-    str_ptr = strstr(cut_line, " m=");
+    str_ptr = find_m_field(cut_line, &m_ptr);
     if (str_ptr) {
         /* We need to have 'm=something */
-        if (str_ptr[3]) {
-            m_ptr = str_ptr + 3;
+        if (*m_ptr) {
             int error = 0;
             m = INPevaluate(&m_ptr, &error, 1);
             /*We have a value and create the m string */
@@ -6556,11 +6570,10 @@ static char* eval_mvalue(char* line, char* tline) {
     double m;
     char* str_ptr, * m_ptr, * m_str = NULL;
     char* cut_line = line;
-    str_ptr = strstr(cut_line, " m=");
+    str_ptr = find_m_field(cut_line, &m_ptr);
     if (str_ptr) {
         /* We need to have 'm=something */
-        if (str_ptr[3]) {
-            m_ptr = str_ptr + 3;
+        if (*m_ptr) {
             int error = 0;
             m = INPevaluate(&m_ptr, &error, 1);
             /*We have a value and create the m string */
@@ -7021,9 +7034,10 @@ static void inp_compat(struct card *card)
                 // or
                 // Gxxx  n1 n2 int1 0 m='expr'
                 /* find multiplier m at end of line */
-                m_ptr = strstr(cut_line, "m=");
+                char *m_val;
+                m_ptr = find_m_field(cut_line, &m_val);
                 if (m_ptr) {
-                    m_token = copy(m_ptr + 2); // get only the expression
+                    m_token = copy(m_val); // get only the expression
                     *m_ptr = '\0';
                 }
                 else
@@ -7178,9 +7192,10 @@ static void inp_compat(struct card *card)
                     controlled_exit(EXIT_FAILURE);
                 }
                 /* find multiplier m at end of line */
-                m_ptr = strstr(cut_line, "m=");
+                char *m_val;
+                m_ptr = find_m_field(cut_line, &m_val);
                 if (m_ptr) {
-                    m_token = copy(m_ptr + 2); // get only the expression
+                    m_token = copy(m_val); // get only the expression
                     *m_ptr = '\0';
                 }
                 else
@@ -8038,7 +8053,8 @@ static char *inp_modify_exp(/* NOT CONST */ char *expr)
 
     /* Scan the expression and replace all '{' and '}' with ' '.
        As soon as we encounter a tc1=, tc2=, or m=, stop it. */
-    for (s = expr; *s && !(ciprefix("tc1=", s) || ciprefix("tc2=", s) || ciprefix("m=", s)) ; s++) {
+    for (s = expr; *s && !(ciprefix("tc1=", s) || ciprefix("tc2=", s) ||
+            (ciprefix("m=", s) && s[2] != '=')) ; s++) {
         if ((*s == '{') || (*s == '}')) {
             *s = ' ';
         }
@@ -8112,7 +8128,7 @@ static char *inp_modify_exp(/* NOT CONST */ char *expr)
                 wl->wl_word = copy(buf);
             }
             else {
-                while (isalnum_c(*s) || (*s == '!') || (*s == '#') ||
+                while (isalnum_c(*s) || (*s == '!' && s[1] != '=') || (*s == '#') ||
                         (*s == '$') || (*s == '%') || (*s == '_') ||
                         (*s == '[') || (*s == ']')) {
                     buf[i++] = *s++;
@@ -8134,7 +8150,7 @@ static char *inp_modify_exp(/* NOT CONST */ char *expr)
                 }
                 /* as soon as we encounter tc1= or tc2= (temp coeffs.) or
                    m= (multiplier), the expression is done */
-                else if ((*s == '=') && (cieq(buf, "tc1") || cieq(buf, "tc2") ||
+                else if ((*s == '=') && (s[1] != '=') && (cieq(buf, "tc1") || cieq(buf, "tc2") ||
                         cieq(buf, "reciproctc") || cieq(buf, "m") || cieq(buf, "reciprocm"))) {
                     wl->wl_word = tprintf("%s%s", buf, s);
                     break;
