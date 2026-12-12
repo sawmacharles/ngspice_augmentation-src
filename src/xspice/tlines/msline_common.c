@@ -366,7 +366,7 @@ void cpmslineAnalyseQuasiStatic (double W, double h, double s,
 
   // HAMMERSTAD and JENSEN
   if (SModel == HAMMERSTAD) {
-    double Zl1, Fe, Fo, a, b, fo, Mu, Alpha, Beta, ErEff;
+    double Zl1, Fe, Fo, a, b, fo, Mu, Alpha, Beta;
     double Pe, Po, r, fo1, q, p, n, Psi, Phi, m, Theta;
 
     // modifying equations for even mode
@@ -404,18 +404,12 @@ void cpmslineAnalyseQuasiStatic (double W, double h, double s,
     *ErEffe = (er + 1) / 2 + (er - 1) / 2 * Fe;
     *ErEffo = (er + 1) / 2 + (er - 1) / 2 * Fo;
 
-    Hammerstad_er (u, er, a, b, &ErEff);  // single microstrip
-
-    // first variant
-    Zl1 = Z0 / (u + 1.98 * pow (u, 0.172));
-    Zl1 /= sqrt (ErEff);
-
-    // second variant
+    // Impedance of the single line in air. The mode terms Pe and Po belong to
+    // the line in air; the dielectric enters after, with each mode's own value.
     Hammerstad_zl (u, &Zl1);
-    Zl1 /= sqrt (ErEff);
 
-    *Zle = Zl1 / (1 - Zl1 * Pe / Z0);
-    *Zlo = Zl1 / (1 - Zl1 * Po / Z0);
+    *Zle = Zl1 / (1 - Zl1 * Pe / Z0) / sqrt (*ErEffe);
+    *Zlo = Zl1 / (1 - Zl1 * Po / Z0) / sqrt (*ErEffo);
   }
   // KIRSCHNING and JANSEN
   else if (SModel == KIRSCHING) {
