@@ -4331,6 +4331,83 @@ static bool found_mult_param(int num_params, char *param_names[])
 }
 
 
+/* Find the instance parameter m=value in a device line and return a new line
+   with m={m*(value)}, or NULL if the line has no such field. Text inside
+   braces, quotes or parentheses (expressions) is not searched, nor is a
+   comparison m==x. If m is given several times, the last one is used, as
+   the device parser does. */
+
+static char *multiply_m_field(const char *line)
+{
+    const char *p, *field = NULL, *val = NULL, *end = NULL;
+    int depth = 0;
+    char quote = '\0';
+
+    for (p = line; *p; p++) {
+        if (quote) {
+            if (*p == quote)
+                quote = '\0';
+        }
+        else if (*p == '\'' || *p == '"') {
+            quote = *p;
+        }
+        else if (*p == '{' || *p == '(') {
+            depth++;
+        }
+        else if (*p == '}' || *p == ')') {
+            depth--;
+        }
+        else if (depth == 0 && *p == 'm' && p > line &&
+                (isspace_c(p[-1]) || p[-1] == ',')) {
+            const char *q = skip_ws(p + 1);
+            if (*q == '=' && q[1] != '=') {
+                field = p;
+                val = skip_ws(q + 1);
+            }
+        }
+    }
+
+    if (!field || *val == '\0')
+        return NULL;
+
+    /* end of the value: matching brace or quote, else the next white space
+       or comma outside of parentheses */
+    if (*val == '\'' || *val == '"') {
+        end = strchr(val + 1, *val);
+        if (!end)
+            return NULL;
+        val++;
+        p = end + 1;
+    }
+    else if (*val == '{') {
+        for (depth = 0, end = val; *end; end++) {
+            if (*end == '{')
+                depth++;
+            else if (*end == '}' && --depth == 0)
+                break;
+        }
+        if (*end == '\0')
+            return NULL;
+        val++;
+        p = end + 1;
+    }
+    else {
+        for (depth = 0, end = val; *end; end++) {
+            if (*end == '(')
+                depth++;
+            else if (*end == ')')
+                depth--;
+            else if (depth <= 0 && (isspace_c(*end) || *end == ','))
+                break;
+        }
+        p = end;
+    }
+
+    return tprintf("%.*sm={m*(%.*s)}%s", (int) (field - line), line,
+            (int) (end - val), val, p);
+}
+
+
 /* If a subcircuit invocation (X-line) is found, which contains the
    multiplier parameter 'm', m is added to all lines inside
    the corresponding subcircuit except of some excluded in the code below
@@ -4381,36 +4458,13 @@ static int inp_fix_subckt_multiplier(struct names *subckt_w_params,
             if (ciprefix("v=", tmpstr))
                 continue;
         }
-        if (newcompat.hs && card->compmod == 0) {
-            /* if there is already an m=xx in the instance line, multiply it with the new m */
-            char* mult = strstr(curr_line, " m=");
-            if (mult) {
-                char* beg = copy_substring(curr_line, mult);
-                mult = mult + 3;
-                char* multval = gettok(&mult);
-                /* replace { } or ' ' by ( ) to avoid double braces */
-                if (*multval == '{' || *multval == '\'') {
-                    *multval = '(';
-                }
-                char* tmpstr = strchr(multval, '}');
-                if (tmpstr) {
-                    *tmpstr = ')';
-                }
-                tmpstr = strchr(multval, '\'');
-                if (tmpstr) {
-                    *tmpstr = ')';
-                }
-                new_str = tprintf("%s m={m*%s} %s", beg, multval, mult);
-                tfree(beg);
-                tfree(multval);
-            }
-            else {
-                new_str = tprintf("%s m={m}", curr_line);
-            }
-        }
-        else {
+        /* An instance with its own m=xx gets the product of both multipliers.
+           (A second m= on the line would silently replace one of them.) */
+        new_str = NULL;
+        if (*curr_line != '.')
+            new_str = multiply_m_field(curr_line);
+        if (!new_str)
             new_str = tprintf("%s m={m}", curr_line);
-        }
 
         tfree(card->line);
         card->line = new_str;
@@ -4429,10 +4483,15 @@ static void inp_fix_inst_calls_for_numparam(
     char *inst_param_names[NPARAMS];
     char *inst_param_values[NPARAMS];
     int i;
+    bool added;
 
     // first iterate through instances and find occurences where 'm'
     // multiplier needs to be added to the subcircuit -- subsequent instances
-    // will then need this parameter as well
+    // will then need this parameter as well. An x line inside of such a
+    // subcircuit may already have been passed (subcircuits defined before
+    // their use), so repeat until no subcircuit has been changed.
+    do {
+    added = FALSE;
     for (c = deck; c; c = c->nextcard) {
         char *inst_line = c->line;
 
@@ -4451,10 +4510,13 @@ static void inp_fix_inst_calls_for_numparam(
                             subckt_param_names, subckt_param_values);
 
                     if (!found_mult_param(
-                                num_subckt_params, subckt_param_names))
-                        inp_fix_subckt_multiplier(subckt_w_params, a->line,
+                                num_subckt_params, subckt_param_names)) {
+                        num_subckt_params = inp_fix_subckt_multiplier(
+                                subckt_w_params, a->line,
                                 num_subckt_params, subckt_param_names,
                                 subckt_param_values);
+                        added = TRUE;
+                    }
 
                     for (i = 0; i < num_subckt_params; i++) {
                         tfree(subckt_param_names[i]);
@@ -4470,6 +4532,7 @@ static void inp_fix_inst_calls_for_numparam(
             }
         }
     }
+    } while (added);
 
     for (c = deck; c; c = c->nextcard) {
         char *inst_line = c->line;
