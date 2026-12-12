@@ -600,3 +600,22 @@ Also fixed: `k!=2` was read as a parameter named `k!` and stopped the run, and `
 Limit: numbers in B source expressions are passed on with 11 digits, so equality with a longer number can still fail.
 
 - `ab374cba6` B and G source expressions: comparisons with a parameter
+
+
+## s173 — XSPICE line models, T element with several runs
+
+3 commits. **This release changes results** for decks with `cpmlin` at its default `model=0`, with any of `tline`, `mlin`, `cpline`, `cpmlin` in transient, or with attenuation on `tline` or `cpline`.
+
+`cpmlin`, `model=0` (Hammerstad and Jensen): the coupling terms belong to the impedance of the single line in air, but were applied to the impedance on the dielectric. For w = h = 1 mm, s = 0.3 mm, er = 9.8 the mode impedances were 54.3 / 40.2 ohm; now 62.1 / 33.7 ohm, against 62.1 / 33.6 ohm from a field solution. Over 90 geometries the worst difference goes from 41 % to 0.8 %. `model=1` was right.
+
+Transient of the four line models: they stored every iteration instead of the solved points, read them without interpolation, and passed the signal straight through until one delay after the start. An edge in that time reached the far end at once, and the line never showed its reflections. `cpline` and `cpmlin` took the delay of a line in air. Now each mode has its own delay, and the models agree with the ideal line (T element) within 16 mV at 5 ps edges of 1 V.
+
+Attenuation: `a` of `tline` and `ae`, `ao` of `cpline` are dB per length. A line with 20 dB gave 10 dB in AC and none in DC and transient; now 20 dB in all three.
+
+T element: each run in a deck got a new delay table, but the length of the old one stayed, so the second transient run read past its end. A normal build usually gave the right numbers.
+
+Not changed: `mlin` and `cpmlin` with `tranmodel=0` (the default) have no delay in transient, and their losses and dispersion are in AC only. The line models set no breakpoints, so the time step must be shorter than the edges that matter. A T element can lose a short pulse when the time steps are long; `rel=0.5` on the T line avoids it.
+
+- `548bd6e13` cpmlin model=0: mode impedances from the line in air
+- `7c63b610f` tline, mlin, cpline, cpmlin: transient and attenuation
+- `fbd9d5c2e` T element: a second run in one deck read past the delay table
