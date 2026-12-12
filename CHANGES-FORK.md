@@ -572,3 +572,16 @@ Before a netlist is expanded, ngspice sorts the `.param` lines by their dependen
 Each parameter on a `.model` card was found by comparing its name with every parameter the device knows, in table order: about 1000 names for BSIM4, for every parameter of every card. A PDK netlist makes thousands of cards (sky130 copies its binned cards into the subcircuit instances that can use them), so on a 5120-transistor sky130 netlist this was about a quarter of the set-up time. Each device now gets a hash table of its parameter names on first use; the first entry with a name wins, as in the old search, so aliases resolve as before. The netlist set-up is about 1.1 s shorter on that netlist (run 19.3 s -> 18.2 s, same iterations and measurements). `MODPARM_SCAN=1` keeps the old search; a build with `-DMODPARM_SELFCHECK` runs both on every lookup and reports any difference (none over the test decks).
 
 - `ba28e5141` parser (#2989): model parameter lookup by hash, not a strcmp scan of the table
+
+
+## s171 — `m=` on an X line and on an instance inside
+
+1 commit. **This release changes results** for the decks described here.
+
+When an X line carries `m=`, ngspice passes the multiplier to every instance inside the subcircuit by adding `m={m}` to its line. An instance with an `m=` of its own then had two, and one was lost without a message: `C1 p n 1n m=2` in a subcircuit placed with `m=3` gave 3 nF, not 6 nF. For R and C given by an expression the outer one was lost instead. Only `ngbehavior=hs` multiplied them. Stock ngspice 45.2 does the same. Now the product is used in every compatibility mode, for every instance type and for nested X lines. Text in braces, quotes or parentheses is left alone.
+
+Also fixed: with a subcircuit defined before its use and holding an X line without `m`, an outer `m=` stopped the run with "Mismatch: 0 formal but 1 actual params".
+
+In the sky130 PDK, every device subcircuit was placed with `m=4` and its current compared with the one without `m` (150 of 176 could be run this way): 98 were right at `s170`, 148 at `s171`. The corrected ones are the RF transistors, the fixed-width `res_xhigh_po` resistors and one capacitor. The two left are the 16 V transistors (x3.7 instead of x4); in the NMOS the PDK's own subcircuit does not pass `m` to its drain resistor.
+
+- `c3f1d3b4d` subckt: multiply an instance's own m with the m of its X line, in every mode
