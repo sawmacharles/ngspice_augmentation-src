@@ -10,9 +10,9 @@ without changing their results.
 - **Base:** the ngspice development branch (`pre-master-48`) at commit `aaba50ba3f49`
   (2026-09-27), kept on the branch [`upstream-base`](../../tree/upstream-base). Since `s155`
   every later upstream commit up to `47eb8ad02` (2026-11-21) is picked on top, unchanged.
-- **This fork:** 263 commits on top of that base (87 of them upstream), the branch `main`.
-  Releases are the tags `s125` … `s171`; `s171` is the latest.
-- **Size of the change** (against upstream `47eb8ad02`): 151 files, about 28 600 lines added, 556 removed (README and CHANGES-FORK.md not counted).
+- **This fork:** 264 commits on top of that base (87 of them upstream), the branch `main`.
+  Releases are the tags `s125` … `s172`; `s172` is the latest.
+- **Size of the change** (against upstream `47eb8ad02`): 153 files, about 28 700 lines added, 575 removed (README and CHANGES-FORK.md not counted).
 - **License:** unchanged, the ngspice licenses (see `COPYING`). Upstream authorship is kept in the
   history.
 - The full list of changes is in [CHANGES-FORK.md](CHANGES-FORK.md). The upstream ngspice
@@ -295,7 +295,7 @@ stock injected-tone route drifts toward half the switching frequency. On an idea
 
 ## How it is tested
 
-Each release was run through the full set of test suites (71 at `s171`: stability, periodic analyses, noise,
+Each release was run through the full set of test suites (72 at `s172`: stability, periodic analyses, noise,
 sensitivities, XSPICE, speed, checkpointing, Monte Carlo and yield tools), also on a build with
 AddressSanitizer, plus about 210 checks of documented example results. A fix comes with a
 "red proof": its test is run on the previous build, or with the fix switched off, and must
@@ -309,7 +309,7 @@ an analytic reference for plain transient.
 
 ## Building
 
-A Linux x86-64 binary of `s171` is attached to the [s171 release](../../releases/tag/s171)
+A Linux x86-64 binary of `s172` is attached to the [s172 release](../../releases/tag/s172)
 (extract anywhere, run `bin/ngspice-aug`). To build, Linux, same as stock ngspice:
 
 ```sh
@@ -371,3 +371,4 @@ change on its own. The tags are:
 | s169 | Netlist reading: the `.param` dependency sort and the automatic braces around parameter names on device lines looked for every parameter name in every line; the lines are now cut into names once and looked up (5120-transistor sky130 netlist: netlist loading 2.0 s -> 0.2 s, run 21 s -> 19 s, same results; `INPSORT_OLD=1` keeps the old search). `make dist` now ships all fork headers, so a release tarball builds on its own |
 | s170 | Model cards: each parameter name was compared with every parameter of the device (about 1000 for BSIM4); it is now looked up in a hash table per device (5120-transistor sky130 netlist: set-up about 1.1 s shorter, run 19.3 s -> 18.2 s, same results; `MODPARM_SCAN=1` keeps the old search) |
 | s171 | **Results change** for decks with `m=` both on an X line and on an instance inside its subcircuit: the two are now multiplied in every compatibility mode; before, one of them was lost without a message (stock ngspice has the same fault except with `ngbehavior=hs`). In the sky130 PDK this concerns the RF transistors, the fixed-width `res_xhigh_po` resistors and one capacitor. Also, a subcircuit defined before its use with an inner X line without `m` no longer stops with "Mismatch: 0 formal but 1 actual params" |
+| s172 | **Results change** for B and G sources that compare a parameter with a number: `(k==3)` was false for `k=3` (also 6, 7, 0.5, 2.5n and others), so the wrong branch was taken without a message; `k!=2` and `m==3` stopped the run. Two constants that differ by rounding only (1e-14 relative) now compare equal. Stock ngspice has the same fault. All other expressions give the same results bit by bit |

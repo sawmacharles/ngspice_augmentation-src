@@ -585,3 +585,18 @@ Also fixed: with a subcircuit defined before its use and holding an X line witho
 In the sky130 PDK, every device subcircuit was placed with `m=4` and its current compared with the one without `m` (150 of 176 could be run this way): 98 were right at `s170`, 148 at `s171`. The corrected ones are the RF transistors, the fixed-width `res_xhigh_po` resistors and one capacitor. The two left are the 16 V transistors (x3.7 instead of x4); in the NMOS the PDK's own subcircuit does not pass `m` to its drain resistor.
 
 - `c3f1d3b4d` subckt: multiply an instance's own m with the m of its X line, in every mode
+
+
+## s172 — comparing a parameter with a number in B and G sources
+
+1 commit. **This release changes results** for the decks described here.
+
+In a B or G source, `i={(k==3) ? v(p)*1m : 0}` gave 0 for `k=3`, without a message, and `k>3` was true. The parameter reaches the expression as `3.000000000000000e+00`, which ngspice's number reader turns into 3.0000000000000004, while the `3` in the expression gives 3. The same happens for 6, 7, 0.5, 2.5n and others, not for 1, 2, 4 and 5. Stock ngspice 45.2 does the same. Now, in `==`, `!=`, `<`, `>`, `<=` and `>=`, two constants that differ by rounding only (1e-14 relative) are equal. Comparisons with a voltage, a current or the time are unchanged.
+
+Numbers themselves are still read as before, on purpose: correcting the last bit of every number moves the periodic orbits of switching circuits by 1e-5 to 1e-4.
+
+Also fixed: `k!=2` was read as a parameter named `k!` and stopped the run, and `m==3` in an expression was taken for the multiplier `m=`.
+
+Limit: numbers in B source expressions are passed on with 11 digits, so equality with a longer number can still fail.
+
+- `ab374cba6` B and G source expressions: comparisons with a parameter
