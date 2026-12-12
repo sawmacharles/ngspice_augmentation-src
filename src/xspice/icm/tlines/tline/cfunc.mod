@@ -15,6 +15,7 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 #include <complex.h>
 
@@ -47,14 +48,12 @@ static DoubleComplex rdivide(double n1, DoubleComplex n2)
     }
 #endif
 
-//static tline_state_t *sim_points = NULL;
 
 static void cm_tline_callback(ARGS, Mif_Callback_Reason_t reason);
 
 void cm_tline (ARGS)
 {
 	Complex_t   z11, z21;
-    void **sim_points;
 
 
 	/* how to get properties of this component, e.g. L, W */
@@ -62,8 +61,7 @@ void cm_tline (ARGS)
 	double l = PARAM(l);
 	double a = PARAM(a);
 
-	double alpha = pow(10,0.05*a);
-	alpha = log(alpha)/2.0;
+	double alpha = a*log(10.0)/20.0;  // dB to neper, per length
 
 	/* Initialize/access instance specific storage for capacitor voltage */
 	if(INIT) {
@@ -72,20 +70,7 @@ void cm_tline (ARGS)
 	}
 
 	/* Compute the output */
-	if(ANALYSIS == DC) {
-
-		double V1 = INPUT(V1sens);
-		double V2 = INPUT(V2sens);
-		double I1 = INPUT(in);
-		double I2 = INPUT(out);
-		double V2out = V1 + z*I1;
-		double V1out = V2 + z*I2;
-		OUTPUT(in) = V1out + I1*z;
-		OUTPUT(out) = V2out + I2*z;
-
-		cm_analog_auto_partial();
-	}
-	else if(ANALYSIS == AC) {
+	if(ANALYSIS == AC) {
 		double beta = RAD_FREQ/C0;
 #ifdef _MSC_VER
 		DoubleComplex g = _Cbuild(alpha, beta);
@@ -106,50 +91,46 @@ void cm_tline (ARGS)
 		AC_GAIN(in, in) = z11; AC_GAIN(out,out) = z11;
 		AC_GAIN(in,out) = z21; AC_GAIN(out,in) = z21;
 	}
-	else if(ANALYSIS == TRANSIENT) {
-        sim_points = &(STATIC_VAR(sim_points_data));
-		double t = TIME;
-		double V1 = INPUT(V1sens);
-		double V2 = INPUT(V2sens);
-		double I1 = INPUT(in);
-		double I2 = INPUT(out);
-		double delay = l/(C0);
+	else {  // DC and transient
+		double k = exp(-alpha*l);  // attenuation of the line
+		double now[4], past[4], w = 1.0;
+		line_hist_t **hist = (line_hist_t **) &(STATIC_VAR(sim_points_data));
 
-        tline_state_t *last = get_tline_last_state(*(tline_state_t **)sim_points);
-        double last_time = 0;
-        if (last != NULL) last_time = last->time;
+		now[0] = INPUT(V1sens);
+		now[1] = INPUT(V2sens);
+		now[2] = INPUT(in);
+		now[3] = INPUT(out);
 
-        if (TIME < last_time) {
-            //fprintf(stderr,"Rollback time=%g\n",TIME);
-			delete_tline_last_state((tline_state_t **)sim_points);
+		if (ANALYSIS == TRANSIENT) {
+			double delay = l/C0;
+			line_hist_put(hist, 4, TIME, T(1), delay, now);
+			w = line_hist_get(*hist, TIME - delay, past);
+		}
+		else {
+			memcpy(past, now, sizeof(now));
+			if (ANALYSIS == DC)
+				line_hist_op(hist, 4, now);
 		}
 
-		append_state((tline_state_t **)sim_points, t, V1, V2, I1, I2, 1.2*delay);
-		if (t > delay) {
-			tline_state_t *pp = get_state(*(tline_state_t **)sim_points, t - delay);
-			if (pp != NULL) {
-				double V2out = pp->V1 + z*(pp->I1);
-				double V1out = pp->V2 + z*(pp->I2);
-				OUTPUT(in) = V1out + I1*z;
-				OUTPUT(out) = V2out + I2*z;
-			}
-			cm_analog_auto_partial();
-		} else  {
-			double V2out = V1 + z*I1;
-			double V1out = V2 + z*I2;
-			OUTPUT(in) = V1out + I1*z;
-			OUTPUT(out) = V2out + I2*z;
-			cm_analog_auto_partial();
-		}
+		OUTPUT(in) = z*now[2] + k*(past[1] + z*past[3]);
+		OUTPUT(out) = z*now[3] + k*(past[0] + z*past[2]);
+
+		PARTIAL(in,in) = z;
+		PARTIAL(in,out) = k*w*z;
+		PARTIAL(in,V1sens) = 0.0;
+		PARTIAL(in,V2sens) = k*w;
+		PARTIAL(out,out) = z;
+		PARTIAL(out,in) = k*w*z;
+		PARTIAL(out,V2sens) = 0.0;
+		PARTIAL(out,V1sens) = k*w;
 	}
 }
-
 
 static void cm_tline_callback(ARGS, Mif_Callback_Reason_t reason)
 {
     switch (reason) {
         case MIF_CB_DESTROY:
-            delete_tline_states((tline_state_t **)&(STATIC_VAR(sim_points_data)));
+            line_hist_delete((line_hist_t **)&(STATIC_VAR(sim_points_data)));
             break;
         default: break;
     }

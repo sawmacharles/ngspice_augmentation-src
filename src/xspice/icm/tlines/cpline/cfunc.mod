@@ -56,7 +56,6 @@ static DoubleComplex rdivide(double n1, DoubleComplex n2)
 #endif
 
 
-//cpline_state_t *sim_points = NULL;
 
 static void cm_cpline_callback(ARGS, Mif_Callback_Reason_t reason);
 
@@ -72,8 +71,8 @@ void cm_cpline (ARGS)
 	double ero = PARAM(ero);
 	double ae  = PARAM(ae);
 	double ao  = PARAM(ao);
-	ae = pow(10, 0.05*ae);
-	ao = pow(10, 0.05*ao);
+	ae = ae*log(10.0)/20.0;  // dB to neper, per length
+	ao = ao*log(10.0)/20.0;
 
 	if(INIT) {
         CALLBACK = cm_cpline_callback;
@@ -81,40 +80,15 @@ void cm_cpline (ARGS)
 	}
 
 	/* Compute the output */
-	if(ANALYSIS == DC) {
-
-		  double V1 = INPUT(p1s);
-		  double V2 = INPUT(p2s);
-		  double V3 = INPUT(p3s);
-		  double V4 = INPUT(p4s);
-		  double I1 = INPUT(p1);
-		  double I2 = INPUT(p2);
-		  double I3 = INPUT(p3);
-		  double I4 = INPUT(p4);
-
-		  double z = sqrt(ze*zo);
-
-		  double V2out = V1 + z*I1;
-		  double V1out = V2 + z*I2;
-		  OUTPUT(p1) = V1out + I1*z;
-		  OUTPUT(p2) = V2out + I2*z;
-
-		  double V3out = V4 + z*I4;
-		  double V4out = V3 + z*I3;
-		  OUTPUT(p3) = V3out + I3*z;
-		  OUTPUT(p4) = V4out + I4*z;
-
-		  cm_analog_auto_partial();
-	}
-	else if(ANALYSIS == AC) {
+	if(ANALYSIS == AC) {
 		double o = RAD_FREQ;
 
 		DoubleComplex _Z11, _Z12, _Z13, _Z14;
 
 #ifdef _MSC_VER
-		double aen = log(ae)*l/2.0;
+		double aen = ae*l;
 		double ben = o*l/C0*sqrt(ere);
-		double aon = log(ao)*l/2.0;
+		double aon = ao*l;
 		double bon = o*l/C0*sqrt(ero);
 		DoubleComplex ge = _Cbuild(aen, ben);
 		DoubleComplex go = _Cbuild(aon, bon);
@@ -137,8 +111,8 @@ void cm_cpline (ARGS)
 		_Z14._Val[0] = zetange._Val[0] - zotango._Val[0];
 		_Z14._Val[1] = zetange._Val[1] - zotango._Val[1];
 #else
-		DoubleComplex arg_e =  log(ae)*l/2.0 + I*o*l/C0*sqrt(ere);
-		DoubleComplex arg_o =  log(ao)*l/2.0 + I*o*l/C0*sqrt(ero);
+		DoubleComplex arg_e =  ae*l + I*o*l/C0*sqrt(ere);
+		DoubleComplex arg_o =  ao*l + I*o*l/C0*sqrt(ero);
 
 		_Z11 = zo / (2*ctanh(arg_o)) + ze / (2*ctanh(arg_e));
 		_Z12 = zo / (2*csinh(arg_o)) + ze / (2*csinh(arg_e));
@@ -163,71 +137,60 @@ void cm_cpline (ARGS)
 		AC_GAIN(p1,p4) = z14; AC_GAIN(p4,p1) = z14;
         AC_GAIN(p2,p3) = z14; AC_GAIN(p3,p2) = z14;
 	}
-	else if(ANALYSIS == TRANSIENT) {
-		double t = TIME;
-		double Vp[PORT_NUM];
-		double Ip[PORT_NUM];
+	else {  // DC and transient
+		double now[2*PORT_NUM], past_e[2*PORT_NUM], past_o[2*PORT_NUM];
+		double Vout[PORT_NUM], dVdV[PORT_NUM][PORT_NUM], dVdI[PORT_NUM][PORT_NUM];
+		double we = 1.0, wo = 1.0;
+		line_hist_t **hist = (line_hist_t **) &(STATIC_VAR(sim_points_data));
 
-		Vp[0] = INPUT(p1s);
-		Vp[1] = INPUT(p2s);
-		Vp[2] = INPUT(p3s);
-		Vp[3] = INPUT(p4s);
-		Ip[0] = INPUT(p1);
-		Ip[1] = INPUT(p2);
-		Ip[2] = INPUT(p3);
-		Ip[3] = INPUT(p4);
-		double delay = l/(C0);
+		now[0] = INPUT(p1s);
+		now[1] = INPUT(p2s);
+		now[2] = INPUT(p3s);
+		now[3] = INPUT(p4s);
+		now[4] = INPUT(p1);
+		now[5] = INPUT(p2);
+		now[6] = INPUT(p3);
+		now[7] = INPUT(p4);
 
-        void **sim_points = &(STATIC_VAR(sim_points_data));
-
-        cpline_state_t *last = get_cpline_last_state(*(cpline_state_t **)sim_points);
-        double last_time = 0;
-        if (last != NULL) last_time = last->time;
-
-		if (TIME < last_time) {
-			delete_cpline_last_state((cpline_state_t **)sim_points);
+		if (ANALYSIS == TRANSIENT) {
+			// each mode has its own speed
+			double delay_e = l/C0 * sqrt(ere);
+			double delay_o = l/C0 * sqrt(ero);
+			line_hist_put(hist, 2*PORT_NUM, TIME, T(1),
+					delay_e > delay_o ? delay_e : delay_o, now);
+			we = line_hist_get(*hist, TIME - delay_e, past_e);
+			wo = line_hist_get(*hist, TIME - delay_o, past_o);
 		}
-		append_cpline_state((cpline_state_t **)sim_points, t, Vp, Ip, 1.2*delay);
-		if (t > delay) {
-			cpline_state_t *pp = find_cpline_state(*(cpline_state_t **)sim_points, t - delay);
-			if (pp != NULL) {
-
-				double J1e = 0.5*(Ip[3] + Ip[0]);
-				double J1o = 0.5*(Ip[0] - Ip[3]);
-				double J2e = 0.5*(Ip[1] + Ip[2]);
-				double J2o = 0.5*(Ip[1] - Ip[2]);
-
-
-				double J1et = 0.5*(pp->Ip[3] + pp->Ip[0]);
-				double J1ot = 0.5*(pp->Ip[0] - pp->Ip[3]);
-				double J2et = 0.5*(pp->Ip[1] + pp->Ip[2]);
-				double J2ot = 0.5*(pp->Ip[1] - pp->Ip[2]);
-
-
-				double V1et = 0.5*(pp->Vp[3] + pp->Vp[0]);
-				double V1ot = 0.5*(pp->Vp[0] - pp->Vp[3]);
-				double V2et = 0.5*(pp->Vp[1] + pp->Vp[2]);
-				double V2ot = 0.5*(pp->Vp[1] - pp->Vp[2]);
-
-				double V1e = ze*J1e + V2et + ze*J2et;
-				double V1o = zo*J1o + V2ot + zo*J2ot;
-				double V2e = ze*J2e + V1et + ze*J1et;
-				double V2o = zo*J2o + V1ot + zo*J1ot;
-
-				double V1 = V1o + V1e;
-				double V2 = V2o + V2e;
-				double V3 = V2e - V2o;
-				double V4 = V1e - V1o;
-
-				OUTPUT(p1) = V1;
-				OUTPUT(p2) = V2;
-				OUTPUT(p3) = V3;
-				OUTPUT(p4) = V4;
-			}
-			cm_analog_auto_partial();
-		} else {
-			cm_analog_auto_partial();
+		else {
+			memcpy(past_e, now, sizeof(now));
+			memcpy(past_o, now, sizeof(now));
+			if (ANALYSIS == DC)
+				line_hist_op(hist, 2*PORT_NUM, now);
 		}
+
+		coupled_line_eval(ze, zo, exp(-ae*l), exp(-ao*l), we, wo, now + PORT_NUM,
+				past_e, past_o, Vout, dVdV, dVdI);
+
+		OUTPUT(p1) = Vout[0];
+		OUTPUT(p2) = Vout[1];
+		OUTPUT(p3) = Vout[2];
+		OUTPUT(p4) = Vout[3];
+		PARTIAL(p1,p1s) = dVdV[0][0]; PARTIAL(p1,p1) = dVdI[0][0];
+		PARTIAL(p1,p2s) = dVdV[0][1]; PARTIAL(p1,p2) = dVdI[0][1];
+		PARTIAL(p1,p3s) = dVdV[0][2]; PARTIAL(p1,p3) = dVdI[0][2];
+		PARTIAL(p1,p4s) = dVdV[0][3]; PARTIAL(p1,p4) = dVdI[0][3];
+		PARTIAL(p2,p1s) = dVdV[1][0]; PARTIAL(p2,p1) = dVdI[1][0];
+		PARTIAL(p2,p2s) = dVdV[1][1]; PARTIAL(p2,p2) = dVdI[1][1];
+		PARTIAL(p2,p3s) = dVdV[1][2]; PARTIAL(p2,p3) = dVdI[1][2];
+		PARTIAL(p2,p4s) = dVdV[1][3]; PARTIAL(p2,p4) = dVdI[1][3];
+		PARTIAL(p3,p1s) = dVdV[2][0]; PARTIAL(p3,p1) = dVdI[2][0];
+		PARTIAL(p3,p2s) = dVdV[2][1]; PARTIAL(p3,p2) = dVdI[2][1];
+		PARTIAL(p3,p3s) = dVdV[2][2]; PARTIAL(p3,p3) = dVdI[2][2];
+		PARTIAL(p3,p4s) = dVdV[2][3]; PARTIAL(p3,p4) = dVdI[2][3];
+		PARTIAL(p4,p1s) = dVdV[3][0]; PARTIAL(p4,p1) = dVdI[3][0];
+		PARTIAL(p4,p2s) = dVdV[3][1]; PARTIAL(p4,p2) = dVdI[3][1];
+		PARTIAL(p4,p3s) = dVdV[3][2]; PARTIAL(p4,p3) = dVdI[3][2];
+		PARTIAL(p4,p4s) = dVdV[3][3]; PARTIAL(p4,p4) = dVdI[3][3];
 	}
 }
 
@@ -235,7 +198,7 @@ static void cm_cpline_callback(ARGS, Mif_Callback_Reason_t reason)
 {
     switch (reason) {
         case MIF_CB_DESTROY:
-            delete_cpline_states((cpline_state_t **)&(STATIC_VAR(sim_points_data)));
+            line_hist_delete((line_hist_t **)&(STATIC_VAR(sim_points_data)));
             break;
         default: break;
     }

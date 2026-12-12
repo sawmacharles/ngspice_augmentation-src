@@ -15,6 +15,7 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 #include <complex.h>
 
@@ -50,7 +51,6 @@ static DoubleComplex rdivide(double n1, DoubleComplex n2)
 
 
 
-//static tline_state_t *sim_points = NULL;
 
 static double zl, alpha, beta, ereff;
 
@@ -86,7 +86,6 @@ static void calcPropagation (double W, int SModel, int DModel,
 void cm_mlin (ARGS)
 {
 	Complex_t   z11, z21;
-    void **sim_points;
 
 
 	/* how to get properties of this component, e.g. L, W */
@@ -113,21 +112,7 @@ void cm_mlin (ARGS)
 	}
 
 	/* Compute the output */
-	if(ANALYSIS == DC) {
-
-		calcPropagation(W,SModel,DModel,er,h,t,tand,rho,D,0);
-	    double V1 = INPUT(V1sens);
-		double V2 = INPUT(V2sens);
-		double I1 = INPUT(port1);
-		double I2 = INPUT(port2);
-		double V2out = V1 + zl*I1;
-		double V1out = V2 + zl*I2;
-		OUTPUT(port1) = V1out + I1*zl;
-		OUTPUT(port2) = V2out + I2*zl;
-
-		cm_analog_auto_partial();
-	}
-	else if(ANALYSIS == AC) {
+	if(ANALYSIS == AC) {
 	    double frequency = RAD_FREQ/(2.0*M_PI);
 		calcPropagation(W,SModel,DModel,er,h,t,tand,rho,D,frequency);
 #ifdef _MSC_VER
@@ -150,44 +135,39 @@ void cm_mlin (ARGS)
 		AC_GAIN(port1,port1) = z11; AC_GAIN(port2,port2) = z11;
 		AC_GAIN(port1,port2) = z21; AC_GAIN(port2,port1) = z21;
 	}
-	else if(ANALYSIS == TRANSIENT) {
+	else {  // DC and transient
+		// losses are not modelled here (zero at frequency 0)
 		calcPropagation(W,SModel,DModel,er,h,t,tand,rho,D,0);
-        sim_points = &(STATIC_VAR(sim_points_data));
-        double time = TIME;
-		double V1 = INPUT(V1sens);
-		double V2 = INPUT(V2sens);
-		double I1 = INPUT(port1);
-		double I2 = INPUT(port2);
-		double delay = l/(C0) * sqrt(ereff);
-		if (TModel == TRAN_FULL) {
+		double now[4], past[4], w = 1.0;
+		line_hist_t **hist = (line_hist_t **) &(STATIC_VAR(sim_points_data));
 
-            tline_state_t *last = get_tline_last_state(*(tline_state_t **)sim_points);
-			double last_time = 0;
-			if (last != NULL) last_time = last->time;
+		now[0] = INPUT(V1sens);
+		now[1] = INPUT(V2sens);
+		now[2] = INPUT(port1);
+		now[3] = INPUT(port2);
 
-			if (TIME < last_time) {
-                //fprintf(stderr,"Rollbacki time=%g\n",TIME);
-				delete_tline_last_state((tline_state_t **)sim_points);
-			}
-			append_state((tline_state_t **)sim_points, time, V1, V2, I1, I2, 1.2*delay);
+		if (ANALYSIS == TRANSIENT && TModel == TRAN_FULL) {
+			double delay = l/C0 * sqrt(ereff);
+			line_hist_put(hist, 4, TIME, T(1), delay, now);
+			w = line_hist_get(*hist, TIME - delay, past);
 		}
-		if (time > delay && TModel == TRAN_FULL) {
-			tline_state_t *pp = get_state(*(tline_state_t **)sim_points, time - delay);
-			if (pp != NULL) {
-				double V2out = pp->V1 + zl*(pp->I1);
-				double V1out = pp->V2 + zl*(pp->I2);
-				OUTPUT(port1) = V1out + I1*zl;
-				OUTPUT(port2) = V2out + I2*zl;
-			}
-			cm_analog_auto_partial();
-		} else {
-            double V2out = V1 + zl*I1;
-			double V1out = V2 + zl*I2;
-			OUTPUT(port1) = V1out + I1*zl;
-			OUTPUT(port2) = V2out + I2*zl;
-			cm_analog_auto_partial();
+		else {
+			memcpy(past, now, sizeof(now));
+			if (ANALYSIS == DC)
+				line_hist_op(hist, 4, now);
 		}
 
+		OUTPUT(port1) = zl*now[2] + 1.0*(past[1] + zl*past[3]);
+		OUTPUT(port2) = zl*now[3] + 1.0*(past[0] + zl*past[2]);
+
+		PARTIAL(port1,port1) = zl;
+		PARTIAL(port1,port2) = 1.0*w*zl;
+		PARTIAL(port1,V1sens) = 0.0;
+		PARTIAL(port1,V2sens) = 1.0*w;
+		PARTIAL(port2,port2) = zl;
+		PARTIAL(port2,port1) = 1.0*w*zl;
+		PARTIAL(port2,V2sens) = 0.0;
+		PARTIAL(port2,V1sens) = 1.0*w;
 	}
 }
 
@@ -195,7 +175,7 @@ static void cm_mline_callback(ARGS, Mif_Callback_Reason_t reason)
 {
     switch (reason) {
         case MIF_CB_DESTROY:
-            delete_tline_states((tline_state_t **)&(STATIC_VAR(sim_points_data)));
+            line_hist_delete((line_hist_t **)&(STATIC_VAR(sim_points_data)));
             break;
         default: break;
     }

@@ -55,45 +55,42 @@
 #define sech(x) (1.0/cosh(x))
 #define cosech(x) (1.0/sinh(x))
 
-// Data structures to hold transient state
-
-typedef struct tline_state {
-    double time;
-    double I1;
-    double I2;
-    double V1;
-    double V2;
-
-    struct tline_state *next;
-} tline_state_t;
-
-// Functions to retrieve previous transient state
-void append_state(tline_state_t **first, double time, double V1, double V2,
-		double I1, double I2, double tmax);
-
-tline_state_t *get_state(tline_state_t *first, double time);
-
-void delete_tline_states(tline_state_t **first);
-void delete_tline_last_state(tline_state_t **first);
-tline_state_t *get_tline_last_state(tline_state_t *first);
+// Transient history of a line: voltages and currents at its ports, one entry
+// per accepted time point plus the point being solved.
+// 2-port lines store V1 V2 I1 I2, 4-port (coupled) lines V1..V4 I1..I4.
 
 #define PORT_NUM 4
+#define LINE_HIST_MAX (2 * PORT_NUM)
 
-typedef struct cpline_state {
-    double time;
-    double Ip[PORT_NUM];
-    double Vp[PORT_NUM];
+typedef struct line_hist {
+    int width;                  // values per entry
+    int first, count, size;     // entries in buf: first used, used, allocated
+    double *buf;                // size * (1 + width): time, values
+    double op[LINE_HIST_MAX];   // values at the operating point (time 0)
+} line_hist_t;
 
-    struct cpline_state *next;
-} cpline_state_t;
+// Values at the operating point; the line had them for all times before 0.
+void line_hist_op(line_hist_t **hist, int width, const double *val);
 
-void append_cpline_state(cpline_state_t **first, double time, double *Vp, double *Ip, double tmax);
+// Enter the point being solved. t_prev is the previous time point, max_delay
+// the longest delay that will be asked for.
+void line_hist_put(line_hist_t **hist, int width, double time, double t_prev,
+        double max_delay, const double *val);
 
-cpline_state_t *find_cpline_state(cpline_state_t *first, double time);
+// Values at an earlier time, linear between points. Returns the share of the
+// point being solved in them (0 unless the time step is longer than the delay).
+double line_hist_get(const line_hist_t *hist, double time, double *val);
 
+void line_hist_delete(line_hist_t **hist);
 
-void delete_cpline_states(cpline_state_t **first);
-void delete_cpline_last_state(cpline_state_t **first);
-cpline_state_t *get_cpline_last_state(cpline_state_t *first);
+// Coupled lines: port voltages and their derivatives from the waves of both
+// modes. Lines are 1-2 and 4-3. past_e, past_o are the port values one delay
+// of that mode ago, ke, ko the attenuation, we, wo the share of the present
+// values in past_e, past_o.
+void coupled_line_eval(double ze, double zo, double ke, double ko,
+        double we, double wo, const double *Ip,
+        const double *past_e, const double *past_o,
+        double *V, double dVdV[PORT_NUM][PORT_NUM],
+        double dVdI[PORT_NUM][PORT_NUM]);
 
 #endif
