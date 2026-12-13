@@ -47,6 +47,35 @@ Modified by Paolo Nenzi 2002
         }                                                                     \
     }
 
+/* Values of an instance, other than its size, that the shared size entry
+ * depends on: devices that differ in one of them need entries of their own. */
+static void
+instance_key(B3SOIPDinstance *here, double *key)
+{
+    key[0] = here->B3SOIPDsourceArea;
+    key[1] = here->B3SOIPDdrainArea;
+    key[2] = here->B3SOIPDsourcePerimeter;
+    key[3] = here->B3SOIPDdrainPerimeter;
+    key[4] = here->B3SOIPDnbc;
+    key[5] = here->B3SOIPDnseg;
+    key[6] = here->B3SOIPDpdbcp;
+    key[7] = here->B3SOIPDpsbcp;
+    key[8] = here->B3SOIPDfrbody;
+}
+
+static int
+same_instance(B3SOIPDinstance *here, struct b3soipdSizeDependParam *knot)
+{
+    double key[9];
+    int i;
+
+    instance_key(here, key);
+    for (i = 0; i < 9; i++)
+        if (key[i] != knot->Inst[i])
+            return 0;
+    return 1;
+}
+
 /* ARGSUSED */
 int
 B3SOIPDtemp(GENmodel *inModel, CKTcircuit *ckt)
@@ -108,7 +137,8 @@ double tmp3, T7;
               {   if ((here->B3SOIPDl == pSizeDependParamKnot->Length)
                       && (here->B3SOIPDw == pSizeDependParamKnot->Width)
                       && (here->B3SOIPDrth0 == pSizeDependParamKnot->Rth0)
-                      && (here->B3SOIPDcth0 == pSizeDependParamKnot->Cth0))
+                      && (here->B3SOIPDcth0 == pSizeDependParamKnot->Cth0)
+                      && same_instance(here, pSizeDependParamKnot))
                   {   Size_Not_Found = 0;
                       here->pParam = pSizeDependParamKnot;
                       pParam = here->pParam; /* v2.2.3 bug fix */
@@ -134,6 +164,7 @@ double tmp3, T7;
                   pParam->Width = Wdrn;
                   pParam->Rth0 = here->B3SOIPDrth0;
                   pParam->Cth0 = here->B3SOIPDcth0;
+                  instance_key(here, pParam->Inst);
 
                   T0 = pow(Ldrn, model->B3SOIPDLln);
                   T1 = pow(Wdrn, model->B3SOIPDLwn);
@@ -848,7 +879,17 @@ double tmp3, T7;
                   T2 = (T0 + 2.0 * T0 * T0);
                   pParam->B3SOIPDthetaRout = pParam->B3SOIPDpdibl1 * T2
                                          + pParam->B3SOIPDpdibl2;
+
+                  pParam->B3SOIPDacde = pParam->B3SOIPDacde * pow((pParam->B3SOIPDnpeak / 2.0e16), -0.25);
               }
+
+              /* the perimeter limits of the parameter check, for every device */
+              if (model->B3SOIPDunitLengthGateSidewallJctCap > 0.0
+                      && here->B3SOIPDdrainPerimeter < pParam->B3SOIPDweff)
+                  here->B3SOIPDdrainPerimeter = pParam->B3SOIPDweff;
+              if (model->B3SOIPDunitLengthGateSidewallJctCap > 0.0
+                      && here->B3SOIPDsourcePerimeter < pParam->B3SOIPDweff)
+                  here->B3SOIPDsourcePerimeter = pParam->B3SOIPDweff;
 
               here->B3SOIPDcsbox = model->B3SOIPDcbox*here->B3SOIPDsourceArea;
               here->B3SOIPDcsmin = model->B3SOIPDcsdmin*here->B3SOIPDsourceArea;
@@ -986,7 +1027,6 @@ double tmp3, T7;
               /* End of vfbzb */
 
               pParam->B3SOIPDldeb = sqrt(EPSSI * Vtm0 / (Charge_q * pParam->B3SOIPDnpeak * 1.0e6)) / 3.0;
-              pParam->B3SOIPDacde = pParam->B3SOIPDacde * pow((pParam->B3SOIPDnpeak / 2.0e16), -0.25);
          }
     }
     return(OK);

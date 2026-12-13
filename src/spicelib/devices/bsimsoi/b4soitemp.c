@@ -48,6 +48,39 @@
         B = exp(A);                                                       \
     }                                                                     \
 }
+/* Values of an instance, other than its size, that the shared size entry
+ * depends on: devices that differ in one of them need entries of their own. */
+static void
+instance_key(B4SOIinstance *here, double *key)
+{
+    key[0] = here->B4SOIsourceArea;
+    key[1] = here->B4SOIdrainArea;
+    key[2] = here->B4SOIsourcePerimeter;
+    key[3] = here->B4SOIdrainPerimeter;
+    key[4] = here->B4SOInbc;
+    key[5] = here->B4SOInseg;
+    key[6] = here->B4SOIpdbcp;
+    key[7] = here->B4SOIpsbcp;
+    key[8] = here->B4SOIfrbody;
+    key[9] = here->B4SOIagbcpd;
+    key[10] = here->B4SOIsa;
+    key[11] = here->B4SOIsb;
+    key[12] = here->B4SOIsd;
+}
+
+static int
+same_instance(B4SOIinstance *here, struct b4soiSizeDependParam *knot)
+{
+    double key[13];
+    int i;
+
+    instance_key(here, key);
+    for (i = 0; i < 13; i++)
+        if (key[i] != knot->Inst[i])
+            return 0;
+    return 1;
+}
+
     int
 B4SOItemp(
     GENmodel *inModel,
@@ -172,6 +205,8 @@ B4SOItemp(
         {
             here->B4SOIrbodyext = here->B4SOIbodySquares *
                 model->B4SOIrbsh;
+            Ldrn = here->B4SOIl;
+            Wdrn = here->B4SOIw / here->B4SOInf;
             pSizeDependParamKnot = model->pSizeDependParamKnot;
             Size_Not_Found = 1;
             while ((pSizeDependParamKnot != NULL) && Size_Not_Found)
@@ -180,6 +215,7 @@ B4SOItemp(
                         && (here->B4SOIw == pSizeDependParamKnot->Width)
                         && (here->B4SOIrth0 == pSizeDependParamKnot->Rth0)
                         && (here->B4SOIcth0 == pSizeDependParamKnot->Cth0)
+                        && same_instance(here, pSizeDependParamKnot)
                         && (here->B4SOInf == pSizeDependParamKnot->NFinger)) /*4.0*/
                 {   Size_Not_Found = 0;
                     here->pParam = pSizeDependParamKnot;
@@ -208,6 +244,7 @@ B4SOItemp(
             pParam->NFinger = here->B4SOInf; /* v4.0 */
             pParam->Rth0 = here->B4SOIrth0;
             pParam->Cth0 = here->B4SOIcth0;
+            instance_key(here, pParam->Inst);
 
             T0 = pow(Ldrn, model->B4SOILln);
             T1 = pow(Wdrn, model->B4SOILwn);
@@ -1589,6 +1626,14 @@ B4SOItemp(
             here->B4SOIvth0 += here->B4SOIdelvto;        /* v4.0 */
             here->B4SOIvfb = pParam->B4SOIvfb + model->B4SOItype * here->B4SOIdelvto;
             /* Bug Fix # 17 Jul09 Code 1479-1545 is moved up from lines 1884-1950 of old version, 1954-2035 in this version*/
+
+            /* the perimeter limits of the parameter check, for every device */
+            if (model->B4SOIunitLengthGateSidewallJctCapD > 0.0
+                    && here->B4SOIdrainPerimeter < pParam->B4SOIweff)
+                here->B4SOIdrainPerimeter = pParam->B4SOIweff;
+            if (model->B4SOIunitLengthGateSidewallJctCapS > 0.0
+                    && here->B4SOIsourcePerimeter < pParam->B4SOIweff)
+                here->B4SOIsourcePerimeter = pParam->B4SOIweff;
 
             here->B4SOIcsbox = model->B4SOIcbox*here->B4SOIsourceArea;
             here->B4SOIcsmin = model->B4SOIcsdmin*here->B4SOIsourceArea;

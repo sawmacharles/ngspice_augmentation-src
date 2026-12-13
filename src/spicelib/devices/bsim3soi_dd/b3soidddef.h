@@ -524,6 +524,7 @@ struct b3soiddSizeDependParam
     double Length;
     double Rth0;
     double Cth0;
+    double Inst[4]; /* instance values this entry was built for */
 
     double B3SOIDDcdsc;           
     double B3SOIDDcdscb;    

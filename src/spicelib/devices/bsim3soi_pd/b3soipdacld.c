@@ -299,7 +299,7 @@ double m;
               *(here->B3SOIPDBspPtr) += m * gbbsp;
 	      *(here->B3SOIPDBbPtr) += m * gbbb;
               *(here->B3SOIPDEbPtr) += 0.0;
-              *(here->B3SOIPDSPbPtr) -= m * Gmbs - gsspb; 
+              *(here->B3SOIPDSPbPtr) -= m * (Gmbs - gsspb); 
               *(here->B3SOIPDDPbPtr) -= m * (-gddpb - Gmbs);
 
               if (selfheat)

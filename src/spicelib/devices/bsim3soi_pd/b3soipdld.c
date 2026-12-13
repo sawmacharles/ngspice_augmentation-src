@@ -2693,10 +2693,10 @@ for (; model != NULL; model = B3SOIPDnextModel(model))
                       Currently ommit self-heating due to bipolar current
                       because it can cause convergence problem*/
 
-                  here->B3SOIPDgtempg = -Gm * Vds;
-                  here->B3SOIPDgtempb = -Gmb * Vds;
+                  here->B3SOIPDgtempg = -model->B3SOIPDtype * Gm * Vds;
+                  here->B3SOIPDgtempb = -model->B3SOIPDtype * Gmb * Vds;
                   here->B3SOIPDgtempT = -GmT * Vds;
-                  here->B3SOIPDgtempd = -Gds * Vds - Ids;
+                  here->B3SOIPDgtempd = -model->B3SOIPDtype * (Gds * Vds + Ids);
 		  here->B3SOIPDcth = - Ids * Vds - model->B3SOIPDtype * 
                                   (here->B3SOIPDgtempg * Vgs + here->B3SOIPDgtempb * Vbs 
                                  + here->B3SOIPDgtempd * Vds)
@@ -3929,7 +3929,7 @@ for (; model != NULL; model = B3SOIPDnextModel(model))
 
                       /* v2.2.2 bug fix */
 		      cdreq = -model->B3SOIPDtype * (here->B3SOIPDcdrain + here->B3SOIPDgds*vds
-			    + Gm * vgd + Gmbs * vbd) + GmT * delTemp;
+			    + Gm * vgd + Gmbs * vbd) - GmT * delTemp;
 
 		      ceqbs = here->B3SOIPDcjd;
 		      ceqbd = here->B3SOIPDcjs;
@@ -4053,7 +4053,7 @@ for (; model != NULL; model = B3SOIPDnextModel(model))
 
                    (*(here->B3SOIPDBePtr) += m * gcbeb);
                    (*(here->B3SOIPDBgPtr) += m * (-gigg + gcbgb + gbbg));
-                   (*(here->B3SOIPDBdpPtr) += (-gigd + gcbdb + gbbdp));
+                   (*(here->B3SOIPDBdpPtr) += m * (-gigd + gcbdb + gbbdp));
                    (*(here->B3SOIPDBspPtr) += m * (gcbsb + gbbsp - Gmin 
                                          - gigs));
                    (*(here->B3SOIPDBbPtr) += m * (-gigb + gbbb - gcbgb - gcbdb - gcbsb - gcbeb + Gmin));

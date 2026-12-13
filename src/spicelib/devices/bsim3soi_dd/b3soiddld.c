@@ -235,8 +235,8 @@ double Vbsmos ,dVbsmos_dVg ,dVbsmos_dVb ,dVbsmos_dVd, dVbsmos_dVe, dVbsmos_dT;
 double Abeff ,dAbeff_dVg ,dAbeff_dVb, dAbeff_dVc;
 double Vcs ,dVcs_dVg ,dVcs_dVb ,dVcs_dVd ,dVcs_dVe, dVcs_dT;
 double Xcsat = 0.0, dXcsat_dVg, dXcsat_dVc;
-double Vdsatii ,dVdsatii_dVg ,dVdsatii_dVd, dVdsatii_dVb, dVdsatii_dT;
-double Vdseffii ,dVdseffii_dVg ,dVdseffii_dVd, dVdseffii_dVb, dVdseffii_dT;
+double Vdsatii ,dVdsatii_dVg ,dVdsatii_dVd, dVdsatii_dVb, dVdsatii_dVc, dVdsatii_dT;
+double Vdseffii ,dVdseffii_dVg ,dVdseffii_dVd, dVdseffii_dVb, dVdseffii_dVc, dVdseffii_dT;
 double VcsCV = 0.0 ,dVcsCV_dVg = 0.0 ,dVcsCV_dVb = 0.0;
 double dVcsCV_dVd = 0.0  ,dVcsCV_dVc = 0.0;
 double VdsCV = 0.0 ,dVdsCV_dVg = 0.0 ,dVdsCV_dVb = 0.0;
@@ -1798,6 +1798,7 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIDDname);
                      dVdsatii_dVg = T7 * dT4_dVg + T4 * (EsatL + Vgsteff * dEsatL_dVg);
                      dVdsatii_dVb = T7 * dT4_dVb + T8 * dEsatL_dVb;
                      dVdsatii_dVd = T7 * dT4_dVd + T8 * dEsatL_dVd;
+                     dVdsatii_dVc = 0.0;
                      if (selfheat) dVdsatii_dT  = T7 * dT4_dT  + T8 * dEsatL_dT;
                      else          dVdsatii_dT  = 0.0;
                   } else
@@ -1806,6 +1807,7 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIDDname);
                     dVdsatii_dVg = dVdsat_dVg;
                     dVdsatii_dVb = dVdsat_dVb;
                     dVdsatii_dVd = dVdsat_dVd;
+                    dVdsatii_dVc = dVdsat_dVc;
                     dVdsatii_dT  = dVdsat_dT;
                   }
 
@@ -1860,6 +1862,7 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIDDname);
 		  dVdseffii_dVg = 0.5 * (dVdsatii_dVg - dT2_dVg);
 		  dVdseffii_dVd = 0.5 * (dVdsatii_dVd - dT2_dVd + 1.0);
 		  dVdseffii_dVb = 0.5 * (dVdsatii_dVb - dT2_dVb);
+		  dVdseffii_dVc = 0.5 * (1.0 - T4) * dVdsatii_dVc;
                   if (selfheat)
 		     dVdseffii_dT  = 0.5 * (dVdsatii_dT - dT2_dT);
                   else dVdseffii_dT  = 0.0;
@@ -2173,6 +2176,7 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIDDname);
 			  dT1_dVg = T1 * (dT0_dVg - dVdseffii_dVg / diffVdsii);
 			  dT1_dVd = -T3 * (1.0 - dVdseffii_dVd);
 			  dT1_dVb =  T3 * dVdseffii_dVb;
+			  dT1_dVc =  T3 * dVdseffii_dVc;
 			  if (selfheat)  dT1_dT  = T3 * dVdseffii_dT;
 			  else  dT1_dT  = 0.0;
 		      }
@@ -2182,6 +2186,7 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIDDname);
 			  dT1_dVg = -T3 * dVdseffii_dVg;
 			  dT1_dVd = T3 * (1.0 - dVdseffii_dVd);
 			  dT1_dVb = -T3 * dVdseffii_dVb;
+			  dT1_dVc = -T3 * dVdseffii_dVc;
 			  if (selfheat)  dT1_dT  = -T3 * dVdseffii_dT;
 			  else  dT1_dT  = 0.0;
 		      }
@@ -2191,7 +2196,7 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIDDname);
 		      T2 = T1 * Gm0 + Ids * dT1_dVg;
 		      T3 = T1 * Gds0 + Ids * dT1_dVd;
 		      T4 = T1 * Gmb0 + Ids * dT1_dVb;
-		      T5 = T1 * Gmc;
+		      T5 = T1 * Gmc + Ids * dT1_dVc;
 		      if (selfheat)  T6 = T1 * GmT0 + Ids * dT1_dT;
 		      else  T6 = 0.0;
 
@@ -2517,8 +2522,8 @@ here->B3SOIDDdum4 = Ic;
                               Gbpbs = T6 * dVbp_dVb + Vbp * T7 * dVcs_dVb;
                               Gbpps = T6 * dVbp_dVp;
                               Gbpgs = T6 * dVbp_dVg + Vbp * T7 * dVcs_dVg;
-                              Gbpds = T6 * dVbp_dVg + Vbp * T7 * dVcs_dVd;
-                              Gbpes = T6 * dVbp_dVg + Vbp * T7 * dVcs_dVe;
+                              Gbpds = T6 * dVbp_dVd + Vbp * T7 * dVcs_dVd;
+                              Gbpes = T6 * dVbp_dVe + Vbp * T7 * dVcs_dVe;
                               if (selfheat)
 			         GbpT = T6 * dVbp_dT + Vbp * T7 * dVcs_dT;
                               else  GbpT = 0.0;
@@ -2581,11 +2586,11 @@ here->B3SOIDDdum4 = Ic;
                       Currently ommit self-heating due to bipolar current
                       because it can cause convergence problem*/
 
-                  here->B3SOIDDgtempg = -Gm * Vds;
-                  here->B3SOIDDgtempb = -Gmb * Vds;
-                  here->B3SOIDDgtempe = -Gme * Vds;
+                  here->B3SOIDDgtempg = -model->B3SOIDDtype * Gm * Vds;
+                  here->B3SOIDDgtempb = -model->B3SOIDDtype * Gmb * Vds;
+                  here->B3SOIDDgtempe = -model->B3SOIDDtype * Gme * Vds;
                   here->B3SOIDDgtempT = -GmT * Vds;
-                  here->B3SOIDDgtempd = -Gds * Vds - Ids;
+                  here->B3SOIDDgtempd = -model->B3SOIDDtype * (Gds * Vds + Ids);
 		  here->B3SOIDDcth = - Ids * Vds - model->B3SOIDDtype * 
                                   (here->B3SOIDDgtempg * Vgs + here->B3SOIDDgtempb * Vbs 
                                  + here->B3SOIDDgtempe * Ves + here->B3SOIDDgtempd * Vds)
@@ -2766,7 +2771,12 @@ here->B3SOIDDdum4 = Ic;
 
 			       /* This is good for Xc calculation */
 			       VdsCV += 1e-5;
-			       if (VdsCV > (VdsatCV-1e-7)) VdsCV=VdsatCV-1e-7;
+			       if (VdsCV > (VdsatCV-1e-7))
+			       {  VdsCV=VdsatCV-1e-7;
+				  dVdsCV_dVg = dVdsatCV_dVg;
+				  dVdsCV_dVb = dVdsatCV_dVb;
+				  dVdsCV_dVd = 0.0;
+			       }
 
 			       /* VcsCV calculation */ 
                                T1 = VdsCV - Vcs - VdsCV * VdsCV * DELTA_Vcscv;
@@ -2792,8 +2802,17 @@ here->B3SOIDDdum4 = Ic;
 			       dVcsCV_dVd = 0.5 * (dT1_dVd - dT2_dVd);
 			       dVcsCV_dVc = 1.0 + 0.5 * (dT1_dVc - dT2_dVc);
 
-			       if (VcsCV < 0.0) VcsCV = 0.0;
-			       else if (VcsCV > VdsCV) VcsCV = VdsCV;
+			       if (VcsCV < 0.0)
+			       {  VcsCV = 0.0;
+				  dVcsCV_dVb = dVcsCV_dVg = dVcsCV_dVd = dVcsCV_dVc = 0.0;
+			       }
+			       else if (VcsCV > VdsCV)
+			       {  VcsCV = VdsCV;
+				  dVcsCV_dVb = dVdsCV_dVb;
+				  dVcsCV_dVg = dVdsCV_dVg;
+				  dVcsCV_dVd = dVdsCV_dVd;
+				  dVcsCV_dVc = 0.0;
+			       }
 
 			       /* Xc calculation */
 			       T3 = 2 * VdsatCV  - VcsCV;
@@ -2980,6 +2999,9 @@ here->B3SOIDDdum4 = Ic;
 			     if (VdsCV > (VdsatCV - 1e-7))
 			     {
 				VdsCV = VdsatCV - 1e-7;
+				dVdsCV_dVg = dVdsatCV_dVg;
+				dVdsCV_dVb = dVdsatCV_dVb;
+				dVdsCV_dVd = dVdsCV_dVc = dVdsCV_dT = 0.0;
 			     }
 			     Phisd = Phis + VdsCV;
 			     dPhisd_dVb = dPhis_dVb + dVdsCV_dVb;
@@ -3255,7 +3277,9 @@ here->B3SOIDDdum4 = Ic;
                                              + dXc_dVc * dVcs_dVb) - T6 * dVbsdio_dVb;
 			    dQe1_dVd = T5 * (dXc_dVg * dVgsteff_dVd + dXc_dVb * dVbseff_dVd
                                              + dXc_dVc * dVcs_dVd + dXc_dVd) - T6 * dVbsdio_dVd;
-			    dQe1_dVe = dQbf0_dVe + T6 * (dVbs0_dVe - dVbsdio_dVe);
+			    dQe1_dVe = T5 * (dXc_dVg * dVgsteff_dVe + dXc_dVb * dVbseff_dVe
+                                             + dXc_dVc * dVcs_dVe)
+                                     + dQbf0_dVe + T6 * (dVbs0_dVe - dVbsdio_dVe);
                             if (selfheat)
                                dQe1_dT  = -dQsicv_dT + dQbf0_dT
                                         + T5 * (dXc_dVg * dVgsteff_dT  + dXc_dVb * dVbseff_dT
@@ -3895,7 +3919,7 @@ if (here->B3SOIDDdebugMod > 2)
 		      FwdSum = Gm + Gmbs + Gme;
 		      RevSum = 0.0;
 		      cdreq = model->B3SOIDDtype * (here->B3SOIDDcdrain - here->B3SOIDDgds * vds
-			    - Gm * vgs - Gmbs * vbs - Gme * ves - GmT * delTemp);
+			    - Gm * vgs - Gmbs * vbs - Gme * ves) - GmT * delTemp;
 		      /* ceqbs now is compatible with cdreq, ie. going in is +ve */
 		      /* Equivalent current source from the diode */
 		      ceqbs = here->B3SOIDDcjs;
@@ -3950,7 +3974,7 @@ if (here->B3SOIDDdebugMod > 2)
 		      FwdSum = 0.0;
 		      RevSum = -(Gm + Gmbs + Gme);
 		      cdreq = -model->B3SOIDDtype * (here->B3SOIDDcdrain + here->B3SOIDDgds*vds
-			    + Gm * vgd + Gmbs * vbd + Gme * (ves - vds) + GmT * delTemp);
+			    + Gm * vgd + Gmbs * vbd + Gme * (ves - vds)) - GmT * delTemp;
 		      ceqbs = here->B3SOIDDcjd;
 		      ceqbd = here->B3SOIDDcjs;
 		      /* Current going in is +ve */

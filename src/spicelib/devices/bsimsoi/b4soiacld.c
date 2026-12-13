@@ -767,7 +767,7 @@ double m;
               }
 
               /* v4.1  Ig_agbcp2 stamping */
-              (*(here->B4SOIGgPtr) += gigpg);
+              (*(here->B4SOIGgPtr) += m * gigpg);
               if (here->B4SOIbodyMod == 1)  {
                   (*(here->B4SOIPpPtr) -= m * gigpp);
                   (*(here->B4SOIPgPtr) -= m * gigpg);

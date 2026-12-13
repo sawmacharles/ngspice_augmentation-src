@@ -121,7 +121,7 @@ double m;
             *(here->B3SOIDDBdpPtr ) += m * (xcbdb * s->real);
             *(here->B3SOIDDBdpPtr +1) += m * (xcbdb * s->imag);
             *(here->B3SOIDDBspPtr ) += m * (xcbsb * s->real);
-            *(here->B3SOIDDBspPtr +1) += (xcbsb * s->imag);
+            *(here->B3SOIDDBspPtr +1) += m * (xcbsb * s->imag);
             *(here->B3SOIDDDPgPtr ) += m * (xcdgb * s->real);
             *(here->B3SOIDDDPgPtr +1) += m * (xcdgb * s->imag);
             *(here->B3SOIDDDPbPtr ) += m * ((-xcdgb-xcddb-xcdsb) * s->real);

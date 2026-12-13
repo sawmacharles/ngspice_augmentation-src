@@ -1016,7 +1016,8 @@ IFuid tmpName;
                if ((model->B3SOIDDrbody == 0.0) && (model->B3SOIDDrbsh == 0.0))
                {
                   here->B3SOIDDbodyMod = 2;
-                  /* pNode is not used in this case */
+                  /* pNode is not used in this case, but the load reads its voltage: ground, not the unbound -1 */
+                  here->B3SOIDDpNode = 0;
                }
                else { 
                   error = CKTmkVolt(ckt, &tmp, here->B3SOIDDname, "Body");

@@ -460,6 +460,7 @@ struct b3soipdSizeDependParam
     double Length;
     double Rth0;
     double Cth0;
+    double Inst[9]; /* instance values this entry was built for */
 
     double B3SOIPDcdsc;           
     double B3SOIPDcdscb;    

@@ -196,9 +196,9 @@ int i;
                               switch( model->B3SOIDDnoiMod )
 			      {  case 1:
 			         case 4:
-			              noizDens[B3SOIDDFLNOIZ] *= model->B3SOIDDkf
+			              noizDens[B3SOIDDFLNOIZ] *= here->B3SOIDDm * model->B3SOIDDkf
 					    * exp(model->B3SOIDDaf
-					    * log(MAX(fabs(here->B3SOIDDcd * here->B3SOIDDm),
+					    * log(MAX(fabs(here->B3SOIDDcd),
 					    N_MINLOG)))
 					    / (pow(data->freq, model->B3SOIDDef)
 					    * pParam->B3SOIDDleff

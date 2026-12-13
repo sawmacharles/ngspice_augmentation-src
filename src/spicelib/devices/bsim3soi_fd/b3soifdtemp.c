@@ -32,6 +32,30 @@ Modified by Paolo Nenzi 2002
 #define Charge_q 1.60219e-19
 
 
+/* Values of an instance, other than its size, that the shared size entry
+ * depends on: devices that differ in one of them need entries of their own. */
+static void
+instance_key(B3SOIFDinstance *here, double *key)
+{
+    key[0] = here->B3SOIFDsourceArea;
+    key[1] = here->B3SOIFDdrainArea;
+    key[2] = here->B3SOIFDsourcePerimeter;
+    key[3] = here->B3SOIFDdrainPerimeter;
+}
+
+static int
+same_instance(B3SOIFDinstance *here, struct b3soifdSizeDependParam *knot)
+{
+    double key[4];
+    int i;
+
+    instance_key(here, key);
+    for (i = 0; i < 4; i++)
+        if (key[i] != knot->Inst[i])
+            return 0;
+    return 1;
+}
+
 /* ARGSUSED */
 int
 B3SOIFDtemp(GENmodel *inModel, CKTcircuit *ckt)
@@ -89,9 +113,11 @@ int Size_Not_Found;
               {   if ((here->B3SOIFDl == pSizeDependParamKnot->Length)
                       && (here->B3SOIFDw == pSizeDependParamKnot->Width)
                       && (here->B3SOIFDrth0 == pSizeDependParamKnot->Rth0)
-                      && (here->B3SOIFDcth0 == pSizeDependParamKnot->Cth0))
+                      && (here->B3SOIFDcth0 == pSizeDependParamKnot->Cth0)
+                      && same_instance(here, pSizeDependParamKnot))
                   {   Size_Not_Found = 0;
                       here->pParam = pSizeDependParamKnot;
+                      pParam = here->pParam;
                   }
                   else
                   {   pLastKnot = pSizeDependParamKnot;
@@ -114,6 +140,7 @@ int Size_Not_Found;
                   pParam->Width = Wdrn;
                   pParam->Rth0 = here->B3SOIFDrth0;
                   pParam->Cth0 = here->B3SOIFDcth0;
+                  instance_key(here, pParam->Inst);
 
                   T0 = pow(Ldrn, model->B3SOIFDLln);
                   T1 = pow(Wdrn, model->B3SOIFDLwn);
@@ -740,9 +767,18 @@ int Size_Not_Found;
                   pParam->B3SOIFDthetaRout = pParam->B3SOIFDpdibl1 * T2
                                          + pParam->B3SOIFDpdibl2;
 
-                  here->B3SOIFDminIsub = 5.0e-2 * pParam->B3SOIFDweff * model->B3SOIFDtsi
-                                     * MAX(pParam->B3SOIFDisdif, pParam->B3SOIFDisrec);
               }
+
+              here->B3SOIFDminIsub = 5.0e-2 * pParam->B3SOIFDweff * model->B3SOIFDtsi
+                                 * MAX(pParam->B3SOIFDisdif, pParam->B3SOIFDisrec);
+
+              /* the perimeter limits of the parameter check, for every device */
+              if (model->B3SOIFDunitLengthGateSidewallJctCap > 0.0
+                      && here->B3SOIFDdrainPerimeter < pParam->B3SOIFDweff)
+                  here->B3SOIFDdrainPerimeter = pParam->B3SOIFDweff;
+              if (model->B3SOIFDunitLengthGateSidewallJctCap > 0.0
+                      && here->B3SOIFDsourcePerimeter < pParam->B3SOIFDweff)
+                  here->B3SOIFDsourcePerimeter = pParam->B3SOIFDweff;
 
               here->B3SOIFDcsbox = model->B3SOIFDcbox*here->B3SOIFDsourceArea;
               here->B3SOIFDcsmin = model->B3SOIFDcsdmin*here->B3SOIFDsourceArea;

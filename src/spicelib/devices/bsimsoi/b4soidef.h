@@ -854,6 +854,7 @@ struct b4soiSizeDependParam
     double Length;
     double Rth0;
     double Cth0;
+    double Inst[13]; /* instance values this entry was built for */
 
     double B4SOIcdsc;
     double B4SOIcdscb;

@@ -2160,11 +2160,11 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIFDname);
                       Currently ommit self-heating due to bipolar current
                       because it can cause convergence problem*/
 
-                  here->B3SOIFDgtempg = -Gm * Vds;
-                  here->B3SOIFDgtempb = -Gmb * Vds;
-                  here->B3SOIFDgtempe = -Gme * Vds;
+                  here->B3SOIFDgtempg = -model->B3SOIFDtype * Gm * Vds;
+                  here->B3SOIFDgtempb = -model->B3SOIFDtype * Gmb * Vds;
+                  here->B3SOIFDgtempe = -model->B3SOIFDtype * Gme * Vds;
                   here->B3SOIFDgtempT = -GmT * Vds;
-                  here->B3SOIFDgtempd = -Gds * Vds - Ids;
+                  here->B3SOIFDgtempd = -model->B3SOIFDtype * (Gds * Vds + Ids);
 		  here->B3SOIFDcth = - Ids * Vds - model->B3SOIFDtype * 
                                   (here->B3SOIFDgtempg * Vgs + here->B3SOIFDgtempb * Vbs 
                                  + here->B3SOIFDgtempe * Ves + here->B3SOIFDgtempd * Vds)
@@ -2433,6 +2433,9 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIFDname);
 			     if (VdsCV > (VdsatCV - 1e-7))
 			     {
 				VdsCV = VdsatCV - 1e-7;
+				dVdsCV_dVg = dVdsatCV_dVg;
+				dVdsCV_dVb = dVdsatCV_dVb;
+				dVdsCV_dVd = dVdsCV_dVc = dVdsCV_dT = 0.0;
 			     }
 			     Phisd = Phis + VdsCV;
 			     dPhisd_dVb = dPhis_dVb + dVdsCV_dVb;
@@ -3015,7 +3018,7 @@ if (here->B3SOIFDdebugMod > 2)
 		      FwdSum = Gm + Gmbs + Gme;
 		      RevSum = 0.0;
 		      cdreq = model->B3SOIFDtype * (here->B3SOIFDcdrain - here->B3SOIFDgds * vds
-			    - Gm * vgs - Gmbs * vbs - Gme * ves - GmT * delTemp);
+			    - Gm * vgs - Gmbs * vbs - Gme * ves) - GmT * delTemp;
 		      /* ceqbs now is compatible with cdreq, ie. going in is +ve */
 		      /* Equivalent current source from the diode */
 		      ceqbs = here->B3SOIFDcjs;
@@ -3070,7 +3073,7 @@ if (here->B3SOIFDdebugMod > 2)
 		      FwdSum = 0.0;
 		      RevSum = -(Gm + Gmbs + Gme);
 		      cdreq = -model->B3SOIFDtype * (here->B3SOIFDcdrain + here->B3SOIFDgds*vds
-			    + Gm * vgd + Gmbs * vbd + Gme * (ves - vds) + GmT * delTemp);
+			    + Gm * vgd + Gmbs * vbd + Gme * (ves - vds)) - GmT * delTemp;
 		      ceqbs = here->B3SOIFDcjd;
 		      ceqbd = here->B3SOIFDcjs;
 		      /* Current going in is +ve */
