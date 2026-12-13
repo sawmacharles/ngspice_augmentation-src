@@ -638,3 +638,31 @@ Diode sidewall current (`jsw`, `pj`):
 - `99dd51ed5` .pss method=shoot: source corners set breakpoints in every period run
 - `99cbfa847` T element and XSPICE lines: a breakpoint for an edge out of a flat line
 - `4dc910dad` diode: the sidewall current uses its own voltage, emission voltage and temperature
+
+## s175 — Device models: small signal, noise, multiplier; meas at the last sweep point
+
+10 commits. **This release changes results**, mostly in `.ac`, `.noise`, `.pz` (and the analyses that use the same small signal: `.stb`, `.pac`, `.pnoise`) of the models below; the cases where an operating point or a transient changes are marked. The conductances of every MOSFET, SOI, JFET, MESFET, HFET, BJT, VDMOS and diode model were compared with central differences of the model's own DC currents, the capacitances with the charge that a slow transient ramp moves, and a device with `M=2` with two devices. Most of these faults are in stock ngspice 45.2 too.
+
+- **MOS6**: in `.ac`, `.noise` and `.pz` the transistor was absent (gm 0). It has a small-signal load now.
+- **MESA and HFET** (levels 2, 3, 5, 6): conductances that were not the slopes of the current (9 % and 11 % off at one ordinary bias), with the wrong sign for drain and source exchanged.
+- **BJT** with `rbm`, `irb` or temperature coefficients of `rb`: the small signal left out that the base resistance moves with the bias (gm 0.166 instead of 0.201 A/V on one transistor).
+- **MOS1, MOS2, MOS3, MOS9, BSIM1**: incomplete slopes of the saturation voltage, the mobility, the subthreshold current and the body effect. *DC and transient:* MOS2 with `vmax` and without `nfs` carried a current below threshold (75 uA at VGS 0.35 V with `vto=0.6`), now 0.
+- **BSIM3**: up to 3.2.2 CJ, CJSW and CJSWG grew by their temperature factor at every analysis of a run away from `tnom` (*transient too*). 3.1 and up to 3.2.2 took some values of a device from the first device of its size. 3.0 and 3.1: wrong source row and junction currents (*operating point with `VDS` < 0*). Body slope for a forward body, `capmod=0` capacitances, `.pz` with `nqsmod` and `M`. *Transient and small signal:* 3.2 and 3.3 with `nqsmod=1` had no drift part in the relaxation time of the channel charge, so the channel followed far too slowly (a 20 um device at 10 MHz: gain 2.53 instead of 3.21). The same time is used by `acnqsmod=1` in `.ac` (3.3), where the delayed body transconductance also had the wrong sign.
+- **BSIM4**: body slopes of the gate tunnel currents (`igcmod=2`, `igbmod`); 4.5: mobility slope and `capmod=0` capacitances (up to 0.85 %). *All analyses:* with `rgatemod` the gate electrode resistance of a device used the length of the device before it.
+- **SOI** (levels 10, 55, 56, 57): *all analyses:* devices of one size shared junction areas, perimeters, body contacts and stress values with the first of them. Levels 55 and 56 with an ideal body tie read memory in front of the solution vector (harmless on Linux, where it holds about 0). Self-heating with `VDS` < 0 (level 57), flicker noise with `M` and `AF` other than 1 (3 %), slopes of impact ionisation, body contact and back gate charge (capacitances up to 10 %).
+- **VDMOS**: the body diode, its resistance `rb` and `rds` made no noise. *DC and transient:* the breakdown current of the body diode did not follow `M`.
+- **W switch**: `ON` on the element line was ignored while the control current lay in the hysteresis window (*operating point and start of a transient*).
+- `meas ac|dc|tran ... find|deriv ... at=<x>` at the first or last point of a sweep reported "out of interval" when rounding had put that point just short of the stop value.
+
+Not changed: SOI levels 10, 56 and 57 tie a floating body to the terminal named source with 1e-6 of `gmin` in the operating point, also when drain and source are exchanged (about 4e-4 of the current at `gmin=1e-12`). Level 55 has no body node and drops the body charge, so its terminal currents do not add up to zero in `.ac` and transient. Level 56 with `capmod=3` has rounding noise of about 1e-5 in its charges, so a transient can stop at `chgtol=1e-18`. BSIM4 4.7 and 4.8 with `igcmod` but without `pigcd`: the default formula of the model turns negative below threshold and gives huge gate currents; write `pigcd`.
+
+- `cc6f9c460` meas find/deriv at=: the last sweep point counts when rounding put it just short of the stop value
+- `d5ce6cca1` MESA, HFET: the small signal uses the slopes of the DC current
+- `d8eae740d` MOS1, MOS2, MOS3, MOS6, MOS9: small signal from the true slopes
+- `393869003` BSIM1: small signal from the true slopes
+- `49df7201d` BSIM3: junction, perimeter and small-signal faults
+- `a3a61773b` BSIM4: gate current, mobility and CAPMOD=0 slopes; gate resistance
+- `9e5a4dc7d` SOI: self-heating, neighbours, flicker noise, body contact
+- `66ff98bf6` BJT: the bias dependence of the base resistance in the small signal
+- `a984d5440` VDMOS: noise of RB, RDS and the body diode; breakdown with M
+- `8d1a210d9` current-controlled switch: ON on the element line in the hysteresis window
