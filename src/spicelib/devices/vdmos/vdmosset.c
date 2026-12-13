@@ -230,7 +230,8 @@ VDMOSsetup(SMPmatrix *matrix, GENmodel *inModel, CKTcircuit *ckt,
         if (!model->VDMOSqsVoltageGiven)
             model->VDMOSqsVoltage = 0.0;
 
-        if ((model->VDMOSqsResistanceGiven) && (model->VDMOSqsVoltageGiven))
+        /* RQ = 0 is no quasi-saturation */
+        if ((model->VDMOSqsResistance > 0) && (model->VDMOSqsVoltageGiven))
             model->VDMOSqsGiven = 1;
         else
             model->VDMOSqsGiven = 0;
@@ -339,7 +340,8 @@ VDMOSsetup(SMPmatrix *matrix, GENmodel *inModel, CKTcircuit *ckt,
                 here->VDIOconductance = 0.0;
             }
 
-            if (model->VDMOSdrainResistance > 0) {
+            /* RQ needs the internal drain node without RD too */
+            if (model->VDMOSdrainResistance > 0 || model->VDMOSqsGiven) {
                 if (here->VDMOSdNodePrime == 0) {
                     error = CKTmkVolt(ckt, &tmp, here->VDMOSname, "drain");
                     if (error) return(error);

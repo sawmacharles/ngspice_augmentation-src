@@ -69,6 +69,11 @@ void VDMOStempUpdate(VDMOSmodel *inModel, VDMOSinstance *here, double TjK, CKTci
     if (model->VDMOSqsGiven)
         here->VDMOSqsResistance = model->VDMOSqsResistance / here->VDMOSm * pow(ratio, model->VDMOStexp1);
 
+    /* RQ without RD: the drain resistance would be 0 at VDS = 0 and is the
+       only one for VDS < 0, keep a small one */
+    if (model->VDMOSqsGiven && here->VDMOSdrainResistance <= 0)
+        here->VDMOSdrainResistance = 1e-4 * here->VDMOSqsResistance;
+
     vt = TjK * CONSTKoverQ;
     fact2 = TjK/REFTEMP;
     kt = TjK * CONSTboltz;
