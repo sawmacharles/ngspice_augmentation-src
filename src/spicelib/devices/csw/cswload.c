@@ -68,7 +68,16 @@ CSWload(GENmodel *inModel, CKTcircuit *ckt)
                     else if (i_ctrl < (model->CSWiThreshold - model->CSWiHysteresis))
                         current_state = REALLY_OFF;
                     else
-                        current_state = previous_state;
+                        {
+                        /* in hysteresis: keep the state. Outside .tran take
+                         * state0 (as the S switch does): before the first
+                         * solution state1 is empty and the start state ON
+                         * given on the element line would be lost. */
+                        if (ckt->CKTmode & MODETRAN)
+                            current_state = previous_state;
+                        else
+                            current_state = old_current_state;
+                    }
                 } else {
                     if (i_ctrl > (model->CSWiThreshold - model->CSWiHysteresis))
                         current_state = REALLY_ON;
