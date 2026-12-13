@@ -41,7 +41,7 @@ double T0, T1, T2, T3, T4, T5, T6, T7, T8, T9, Ssi;
     else 
         DelClm = 0.0;
     EffFreq = pow(freq, model->BSIM3v0ef);
-    T1 = CHARGE * CHARGE * 8.62e-5 * cd * (temp + CONSTCtoK) * here->BSIM3v0ueff;
+    T1 = CHARGE * CHARGE * 8.62e-5 * cd * temp * here->BSIM3v0ueff;
     T2 = 1.0e8 * EffFreq * model->BSIM3v0cox
        * pParam->BSIM3v0leff * pParam->BSIM3v0leff;
     Vgst = vgs - here->BSIM3v0von;
@@ -57,7 +57,7 @@ double T0, T1, T2, T3, T4, T5, T6, T7, T8, T9, Ssi;
     T4 = model->BSIM3v0oxideTrapDensityB * (N0 - Nl);
     T5 = model->BSIM3v0oxideTrapDensityC * 0.5 * (N0 * N0 - Nl * Nl);
 
-    T6 = 8.62e-5 * (temp + CONSTCtoK) * cd * cd;
+    T6 = 8.62e-5 * temp * cd * cd;
     T7 = 1.0e8 * EffFreq * pParam->BSIM3v0leff
        * pParam->BSIM3v0leff * pParam->BSIM3v0weff * here->BSIM3v0m;
     T8 = model->BSIM3v0oxideTrapDensityA + model->BSIM3v0oxideTrapDensityB * Nl
@@ -177,7 +177,7 @@ int i;
                                   else 
 			          {   pParam = here->pParam;
 				      T10 = model->BSIM3v0oxideTrapDensityA
-					  * 8.62e-5 * (ckt->CKTtemp + CONSTCtoK);
+					  * 8.62e-5 * ckt->CKTtemp;
 		                      T11 = pParam->BSIM3v0weff * here->BSIM3v0m * pParam->BSIM3v0leff
 				          * pow(data->freq, model->BSIM3v0ef)
 				          * 4.0e36;

@@ -582,9 +582,12 @@ int Size_Not_Found;
                                        - pParam->BSIM3v0phi - pParam->BSIM3v0k1
                                        * pParam->BSIM3v0sqrtPhi;
                   else
-                      pParam->BSIM3v0vth0 = model->BSIM3v0type * (-1.0
+                  {   pParam->BSIM3v0vfb = -1.0; /* the poly depletion reads it */
+                      pParam->BSIM3v0vth0 = model->BSIM3v0type
+                                        * (pParam->BSIM3v0vfb
                                         + pParam->BSIM3v0phi + pParam->BSIM3v0k1
                                         * pParam->BSIM3v0sqrtPhi);
+                  }
 
                   T1 = sqrt(EPSSI / EPSOX * model->BSIM3v0tox
                      * pParam->BSIM3v0Xdep0);
