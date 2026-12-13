@@ -396,7 +396,8 @@ for (; model != NULL; model = BSIM3v1nextModel(model))
 	  Vbseff = pParam->BSIM3v1vbsc + 0.5 * (T0 + T1);
 	  dVbseff_dVb = 0.5 * (1.0 + T0 / T1);
 	  if (Vbseff < Vbs)
-	  {   Vbseff = Vbs; dVbseff_dVb = 1.0;
+	  {   Vbseff = Vbs;
+              if (Vbs > 0.0) dVbseff_dVb = 1.0; /* at 0 it is rounding */
 	  } /* Added to avoid the possible numerical problems due to computer accuracy. See comments for diffVds */
 
           if (Vbseff > 0.0)
@@ -1213,7 +1214,7 @@ for (; model != NULL; model = BSIM3v1nextModel(model))
                   AbulkCV = Abulk0 * pParam->BSIM3v1abulkCVfactor;
                   dAbulkCV_dVb = pParam->BSIM3v1abulkCVfactor * dAbulk0_dVb * dVbeff;
 	          Vdsat = Vgst / AbulkCV;
-	          dVdsat_dVg = dVgs_eff_dVg / AbulkCV;
+	          dVdsat_dVg = 1.0 / AbulkCV; /* to Vgs_eff; dVgs_eff_dVg is applied below */
 	          dVdsat_dVb = - (Vdsat * dAbulkCV_dVb + dVth_dVb)/ AbulkCV; 
 
                     if (model->BSIM3v1xpart > 0.5)
@@ -1369,8 +1370,8 @@ for (; model != NULL; model = BSIM3v1nextModel(model))
 			    qbulk = -(qgate - T4 * T7);
 			    T7 *= T9;
 			    T0 = 4.0 * T4 * (1.0 - T5);
-			    T12 = (-T7 * dAlphaz_dVg - here->BSIM3v1cdgb
-				- T0 * dVdsat_dVg) * dVgs_eff_dVg;
+			    T12 = (-T7 * dAlphaz_dVg - T0 * dVdsat_dVg) * dVgs_eff_dVg
+				- here->BSIM3v1cdgb;
 			    T11 = -T7 * dAlphaz_dVb - T10 - T0 * dVdsat_dVb;
 			    T10 = -4.0 * T4 * (T2 - 0.5 + 0.5 * T5) 
 				- here->BSIM3v1cddb;
@@ -1379,7 +1380,7 @@ for (; model != NULL; model = BSIM3v1nextModel(model))
                             here->BSIM3v1cbgb = -(here->BSIM3v1cggb 
 					    + here->BSIM3v1cdgb + T12);
                             here->BSIM3v1cbdb = -(here->BSIM3v1cgdb
-					    + here->BSIM3v1cddb + T11);
+					    + here->BSIM3v1cddb + T10); /* as in 3.2 */
                             here->BSIM3v1cbsb = -(here->BSIM3v1cgsb
 					    + here->BSIM3v1cdsb + tmp);
                         }

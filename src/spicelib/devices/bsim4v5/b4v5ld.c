@@ -2760,7 +2760,7 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
                   AbulkCV = Abulk0 * pParam->BSIM4v5abulkCVfactor;
                   dAbulkCV_dVb = pParam->BSIM4v5abulkCVfactor * dAbulk0_dVb * dVbeff;
 	          Vdsat = Vgst / AbulkCV;
-	          dVdsat_dVg = dVgs_eff_dVg / AbulkCV;
+	          dVdsat_dVg = 1.0 / AbulkCV; /* to Vgs_eff; dVgs_eff_dVg is applied below */
 	          dVdsat_dVb = - (Vdsat * dAbulkCV_dVb + dVth_dVb)/ AbulkCV; 
 
                   if (model->BSIM4v5xpart > 0.5)
