@@ -510,7 +510,7 @@ for (; model != NULL; model = BSIM3nextModel(model))
           Vbseff = pParam->BSIM3vbsc + 0.5 * (T0 + T1);
           dVbseff_dVb = 0.5 * (1.0 + T0 / T1);
           if (Vbseff < Vbs)
-          {   Vbseff = Vbs;
+          {   Vbseff = Vbs; dVbseff_dVb = 1.0;
           }
 
           if (Vbseff > 0.0)
@@ -1272,20 +1272,20 @@ for (; model != NULL; model = BSIM3nextModel(model))
               goto finished;
           }
           else if (model->BSIM3capMod == 0)
-          {
+          { double dVbeff = dVbseff_dVb; /* slope of the dc Vbseff, which sqrtPhis follows */
               if (Vbseff < 0.0)
               {   Vbseff = Vbs;
                   dVbseff_dVb = 1.0;
               }
               else
               {   Vbseff = pParam->BSIM3phi - Phis;
-                  dVbseff_dVb = -dPhis_dVb;
+                  dVbseff_dVb = -dPhis_dVb * dVbeff;
               }
 
               Vfb = pParam->BSIM3vfbcv;
               Vth = Vfb + pParam->BSIM3phi + pParam->BSIM3k1ox * sqrtPhis;
               Vgst = Vgs_eff - Vth;
-              dVth_dVb = pParam->BSIM3k1ox * dsqrtPhis_dVb;
+              dVth_dVb = pParam->BSIM3k1ox * dsqrtPhis_dVb * dVbeff;
               dVgst_dVb = -dVth_dVb;
               dVgst_dVg = dVgs_eff_dVg;
 
@@ -1337,7 +1337,7 @@ for (; model != NULL; model = BSIM3nextModel(model))
                   Two_Third_CoxWL = 2.0 * One_Third_CoxWL;
 
                   AbulkCV = Abulk0 * pParam->BSIM3abulkCVfactor;
-                  dAbulkCV_dVb = pParam->BSIM3abulkCVfactor * dAbulk0_dVb;
+                  dAbulkCV_dVb = pParam->BSIM3abulkCVfactor * dAbulk0_dVb * dVbeff;
                   Vdsat = Vgst / AbulkCV;
                   dVdsat_dVg = dVgs_eff_dVg / AbulkCV;
                   dVdsat_dVb = - (Vdsat * dAbulkCV_dVb + dVth_dVb)/ AbulkCV;

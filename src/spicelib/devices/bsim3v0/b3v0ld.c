@@ -321,10 +321,11 @@ for (; model != NULL; model = BSIM3v0nextModel(model))
           }
 	  else
 	  {   evbs = exp(0.5 / CONSTvt0);
+              T0 = SourceSatCurrent * evbs / CONSTvt0;
               here->BSIM3v0gbs = SourceSatCurrent * evbs / CONSTvt0 
                              + ckt->CKTgmin;
               here->BSIM3v0cbs = SourceSatCurrent * (evbs - 1.0) 
-                             + ckt->CKTgmin * 0.5;
+                             + T0 * (vbs - 0.5) + ckt->CKTgmin * vbs;
           }
 
           DrainSatCurrent = here->BSIM3v0drainArea * model->BSIM3v0jctSatCurDensity;
@@ -346,11 +347,12 @@ for (; model != NULL; model = BSIM3v0nextModel(model))
                              + ckt->CKTgmin * vbd;
           }
 	  else
-	  {   evbd = exp(0.5/CONSTvt0);
+	  {   evbd = exp(0.5 / CONSTvt0);
+              T0 = DrainSatCurrent * evbd / CONSTvt0;
               here->BSIM3v0gbd = DrainSatCurrent * evbd / CONSTvt0 
                              + ckt->CKTgmin;
               here->BSIM3v0cbd = DrainSatCurrent * (evbd - 1.0) 
-                             + ckt->CKTgmin * 0.5;
+                             + T0 * (vbd - 0.5) + ckt->CKTgmin * vbd;
           }
 
           if (vds >= 0.0)
@@ -1005,7 +1007,7 @@ for (; model != NULL; model = BSIM3v0nextModel(model))
           here->BSIM3v0gbgs = Gbg;
           here->BSIM3v0gbds = Gbd;
 
-          here->BSIM3v0csub = Isub - (Gbb * Vbseff + Gbd * Vds + Gbg * Vgs);
+          here->BSIM3v0csub = Isub - (Gbb * Vbs + Gbd * Vds + Gbg * Vgs);
 
 /* Calculate Qinv for Noise analysis */
 
@@ -1845,8 +1847,8 @@ line900:
           }
 
 	   if (model->BSIM3v0type > 0)
-	   {   ceqbs += (here->BSIM3v0cbs - (here->BSIM3v0gbs - ckt->CKTgmin) * vbs);
-               ceqbd += (here->BSIM3v0cbd - (here->BSIM3v0gbd - ckt->CKTgmin) * vbd);
+	   {   ceqbs += (here->BSIM3v0cbs - here->BSIM3v0gbs * vbs);
+               ceqbd += (here->BSIM3v0cbd - here->BSIM3v0gbd * vbd);
                /*
                ceqqg = ceqqg;
                ceqqb = ceqqb;
@@ -1855,10 +1857,8 @@ line900:
                */
 	   }
 	   else
-	   {   ceqbs = -ceqbs - (here->BSIM3v0cbs - (here->BSIM3v0gbs
-		     - ckt->CKTgmin) * vbs); 
-               ceqbd = -ceqbd - (here->BSIM3v0cbd - (here->BSIM3v0gbd
-		     - ckt->CKTgmin) * vbd);
+	   {   ceqbs = -ceqbs - (here->BSIM3v0cbs - here->BSIM3v0gbs * vbs); 
+               ceqbd = -ceqbd - (here->BSIM3v0cbd - here->BSIM3v0gbd * vbd);
                ceqqg = -ceqqg;
                ceqqb = -ceqqb;
                ceqqd = -ceqqd;
@@ -1901,13 +1901,13 @@ line900:
            (*(here->BSIM3v0DPbPtr) -= m * ((here->BSIM3v0gbd - Gmbs + gcdgb + gcddb
                                 + gcdsb - dxpart * here->BSIM3v0gtb) - gbdpb));
            (*(here->BSIM3v0DPspPtr) -= m * ((here->BSIM3v0gds + FwdSum - gcdsb
-				 - 0.5 * here->BSIM3v0gts) - gbdpsp));
+				 - dxpart * here->BSIM3v0gts) - gbdpsp));
            (*(here->BSIM3v0SPgPtr) += m * (gcsgb - Gm + sxpart * here->BSIM3v0gtg + gbspg));
            (*(here->BSIM3v0SPsPtr) -= m * here->BSIM3v0sourceConductance);
            (*(here->BSIM3v0SPbPtr) -= m * ((here->BSIM3v0gbs + Gmbs + gcsgb + gcsdb
-                                + gcssb - sxpart * here->BSIM3v0gtg) - gbspb));
+                                + gcssb - sxpart * here->BSIM3v0gtb) - gbspb));
            (*(here->BSIM3v0SPdpPtr) -= m * ((here->BSIM3v0gds + RevSum - gcsdb
-                                 - sxpart * here->BSIM3v0gtd - here->BSIM3v0gbd) - gbspdp));
+                                 - sxpart * here->BSIM3v0gtd) - gbspdp));
  
            *(here->BSIM3v0QqPtr) += m * (gqdef + here->BSIM3v0gtau);
  

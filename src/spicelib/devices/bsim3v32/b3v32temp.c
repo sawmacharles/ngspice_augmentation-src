@@ -99,6 +99,7 @@ int Size_Not_Found, error;
              model->BSIM3v32jctSidewallTempSatCurDensity = 0.0;
 
          /* Temperature dependence of D/B and S/B diode capacitance begins */
+         /* (never into the model value: this runs before every analysis) */
          delTemp = ckt->CKTtemp - model->BSIM3v32tnom;
          T0 = model->BSIM3v32tcj * delTemp;
          if (T0 >= -1.0)
@@ -113,7 +114,8 @@ int Size_Not_Found, error;
                 case BSIM3v32V322:
                 case BSIM3v32V32:
                 default:
-                        model->BSIM3v32unitAreaJctCap *= 1.0 + T0;
+                        model->BSIM3v32unitAreaTempJctCap =
+                                model->BSIM3v32unitAreaJctCap * (1.0 + T0);
                 }
          }
          else if (model->BSIM3v32unitAreaJctCap > 0.0)
@@ -127,7 +129,7 @@ int Size_Not_Found, error;
                 case BSIM3v32V322:
                 case BSIM3v32V32:
                 default:
-                        model->BSIM3v32unitAreaJctCap = 0.0;
+                        model->BSIM3v32unitAreaTempJctCap = 0.0;
                 }
              fprintf(stderr, "Temperature effect has caused cj to be negative. Cj is clamped to zero.\n");
          }
@@ -144,7 +146,8 @@ int Size_Not_Found, error;
                 case BSIM3v32V322:
                 case BSIM3v32V32:
                 default:
-                        model->BSIM3v32unitLengthSidewallJctCap *= 1.0 + T0;
+                        model->BSIM3v32unitLengthSidewallTempJctCap =
+                                model->BSIM3v32unitLengthSidewallJctCap * (1.0 + T0);
                 }
          }
          else if (model->BSIM3v32unitLengthSidewallJctCap > 0.0)
@@ -158,7 +161,7 @@ int Size_Not_Found, error;
                 case BSIM3v32V322:
                 case BSIM3v32V32:
                 default:
-                        model->BSIM3v32unitLengthSidewallJctCap = 0.0;
+                        model->BSIM3v32unitLengthSidewallTempJctCap = 0.0;
                 }
              fprintf(stderr, "Temperature effect has caused cjsw to be negative. Cjsw is clamped to zero.\n");
          }
@@ -175,7 +178,8 @@ int Size_Not_Found, error;
                 case BSIM3v32V322:
                 case BSIM3v32V32:
                 default:
-                        model->BSIM3v32unitLengthGateSidewallJctCap *= 1.0 + T0;
+                        model->BSIM3v32unitLengthGateSidewallTempJctCap =
+                                model->BSIM3v32unitLengthGateSidewallJctCap * (1.0 + T0);
                 }
          }
          else if (model->BSIM3v32unitLengthGateSidewallJctCap > 0.0)
@@ -189,7 +193,7 @@ int Size_Not_Found, error;
                 case BSIM3v32V322:
                 case BSIM3v32V32:
                 default:
-                        model->BSIM3v32unitLengthGateSidewallJctCap = 0.0;
+                        model->BSIM3v32unitLengthGateSidewallTempJctCap = 0.0;
                 }
              fprintf(stderr, "Temperature effect has caused cjswg to be negative. Cjswg is clamped to zero.\n");
          }
@@ -226,10 +230,7 @@ int Size_Not_Found, error;
                       && (here->BSIM3v32w == pSizeDependParamKnot->Width))
                   {   Size_Not_Found = 0;
                       here->pParam = pSizeDependParamKnot;
-                      if (model->BSIM3v32intVersion > BSIM3v32V322)
-                      {
-                        pParam = here->pParam; /*bug-fix  */
-                      }
+                      pParam = here->pParam;
                   }
                   else
                   {   pLastKnot = pSizeDependParamKnot;
@@ -870,6 +871,7 @@ int Size_Not_Found, error;
               /* low field mobility multiplier */
               here->BSIM3v32u0temp = pParam->BSIM3v32u0temp * here->BSIM3v32mulu0;
 
+              T0 = pParam->BSIM3v32leffCV * pParam->BSIM3v32leffCV;
               here->BSIM3v32tconst = here->BSIM3v32u0temp * pParam->BSIM3v32elm / (model->BSIM3v32cox
                                     * pParam->BSIM3v32weffCV * pParam->BSIM3v32leffCV * T0);
 

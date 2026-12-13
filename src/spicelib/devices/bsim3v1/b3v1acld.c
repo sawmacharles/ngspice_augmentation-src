@@ -156,13 +156,36 @@ BSIM3v1acLoad (GENmodel * inModel, CKTcircuit * ckt)
 	  *(here->BSIM3v1SspPtr) -= m * gspr;
 	  *(here->BSIM3v1BdpPtr) -= m * gbd;
 	  *(here->BSIM3v1BspPtr) -= m * gbs;
+	  /* substrate current: the rows of the DC load */
+	  *(here->BSIM3v1BgPtr) -= m * here->BSIM3v1gbgs;
+	  *(here->BSIM3v1BbPtr) -= m * here->BSIM3v1gbbs;
+	  if (here->BSIM3v1mode >= 0)
+	  {   *(here->BSIM3v1BdpPtr) -= m * here->BSIM3v1gbds;
+	      *(here->BSIM3v1BspPtr) += m * (here->BSIM3v1gbds
+	                           + here->BSIM3v1gbgs + here->BSIM3v1gbbs);
+	      *(here->BSIM3v1SPgPtr) += m * here->BSIM3v1gbgs;
+	      *(here->BSIM3v1SPbPtr) += m * here->BSIM3v1gbbs;
+	      *(here->BSIM3v1SPdpPtr) += m * here->BSIM3v1gbds;
+	      *(here->BSIM3v1SPspPtr) -= m * (here->BSIM3v1gbds
+	                            + here->BSIM3v1gbgs + here->BSIM3v1gbbs);
+	  }
+	  else
+	  {   *(here->BSIM3v1BspPtr) -= m * here->BSIM3v1gbds;
+	      *(here->BSIM3v1BdpPtr) += m * (here->BSIM3v1gbds
+	                           + here->BSIM3v1gbgs + here->BSIM3v1gbbs);
+	      *(here->BSIM3v1DPgPtr) += m * here->BSIM3v1gbgs;
+	      *(here->BSIM3v1DPbPtr) += m * here->BSIM3v1gbbs;
+	      *(here->BSIM3v1DPspPtr) += m * here->BSIM3v1gbds;
+	      *(here->BSIM3v1DPdpPtr) -= m * (here->BSIM3v1gbds
+	                            + here->BSIM3v1gbgs + here->BSIM3v1gbbs);
+	  }
 	  *(here->BSIM3v1DPdPtr) -= m * gdpr;
 	  *(here->BSIM3v1DPgPtr) += m * (Gm + dxpart * here->BSIM3v1gtg);
 	  *(here->BSIM3v1DPbPtr) -= m * (gbd - Gmbs - dxpart * here->BSIM3v1gtb);
 	  *(here->BSIM3v1DPspPtr) -= m * (gds + FwdSum - dxpart * here->BSIM3v1gts);
 	  *(here->BSIM3v1SPgPtr) -= m * (Gm - sxpart * here->BSIM3v1gtg);
 	  *(here->BSIM3v1SPsPtr) -= m * gspr;
-	  *(here->BSIM3v1SPbPtr) -= m * (gbs + Gmbs - sxpart * here->BSIM3v1gtg);
+	  *(here->BSIM3v1SPbPtr) -= m * (gbs + Gmbs - sxpart * here->BSIM3v1gtb);
 	  *(here->BSIM3v1SPdpPtr) -= m * (gds + RevSum - sxpart * here->BSIM3v1gtd);
 	  *(here->BSIM3v1GgPtr) -= m * here->BSIM3v1gtg;
 	  *(here->BSIM3v1GbPtr) -= m * here->BSIM3v1gtb;

@@ -800,6 +800,7 @@ int Size_Not_Found, error;
 
               /* low field mobility multiplier */
               here->BSIM3u0temp = pParam->BSIM3u0temp * here->BSIM3mulu0;
+              T0 = pParam->BSIM3leffCV * pParam->BSIM3leffCV;
               here->BSIM3tconst = here->BSIM3u0temp * pParam->BSIM3elm / (model->BSIM3cox
                                     * pParam->BSIM3weffCV * pParam->BSIM3leffCV * T0);
 

@@ -380,10 +380,10 @@ double m;
               *(here->BSIM3BdpPtr +1) += m * xcbdb;
               *(here->BSIM3BspPtr +1) += m * xcbsb;
               *(here->BSIM3DPgPtr +1) += m * (xcdgb + Gmi);
-              *(here->BSIM3DPbPtr +1) -= m * (xcdgb + xcddb + xcdsb + Gmbsi);
+              *(here->BSIM3DPbPtr +1) -= m * (xcdgb + xcddb + xcdsb - Gmbsi);
               *(here->BSIM3DPspPtr +1) += m * (xcdsb - gdsi - FwdSumi);
               *(here->BSIM3SPgPtr +1) += m * (xcsgb - Gmi);
-              *(here->BSIM3SPbPtr +1) -= m * (xcsgb + xcsdb + xcssb - Gmbsi);
+              *(here->BSIM3SPbPtr +1) -= m * (xcsgb + xcsdb + xcssb + Gmbsi);
               *(here->BSIM3SPdpPtr +1) += m * (xcsdb - gdsi - RevSumi);
 
               *(here->BSIM3DdPtr) += m * gdpr;

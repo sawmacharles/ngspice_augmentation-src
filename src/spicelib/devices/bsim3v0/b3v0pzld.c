@@ -131,6 +131,29 @@ double m;
             *(here->BSIM3v0SspPtr) -= m * gspr;
             *(here->BSIM3v0BdpPtr) -= m * gbd;
             *(here->BSIM3v0BspPtr) -= m * gbs;
+            /* substrate current: the rows of the DC load */
+            *(here->BSIM3v0BgPtr) -= m * here->BSIM3v0gbgs;
+            *(here->BSIM3v0BbPtr) -= m * here->BSIM3v0gbbs;
+            if (here->BSIM3v0mode >= 0)
+            {   *(here->BSIM3v0BdpPtr) -= m * here->BSIM3v0gbds;
+                *(here->BSIM3v0BspPtr) += m * (here->BSIM3v0gbds
+                                     + here->BSIM3v0gbgs + here->BSIM3v0gbbs);
+                *(here->BSIM3v0SPgPtr) += m * here->BSIM3v0gbgs;
+                *(here->BSIM3v0SPbPtr) += m * here->BSIM3v0gbbs;
+                *(here->BSIM3v0SPdpPtr) += m * here->BSIM3v0gbds;
+                *(here->BSIM3v0SPspPtr) -= m * (here->BSIM3v0gbds
+                                      + here->BSIM3v0gbgs + here->BSIM3v0gbbs);
+            }
+            else
+            {   *(here->BSIM3v0BspPtr) -= m * here->BSIM3v0gbds;
+                *(here->BSIM3v0BdpPtr) += m * (here->BSIM3v0gbds
+                                     + here->BSIM3v0gbgs + here->BSIM3v0gbbs);
+                *(here->BSIM3v0DPgPtr) += m * here->BSIM3v0gbgs;
+                *(here->BSIM3v0DPbPtr) += m * here->BSIM3v0gbbs;
+                *(here->BSIM3v0DPspPtr) += m * here->BSIM3v0gbds;
+                *(here->BSIM3v0DPdpPtr) -= m * (here->BSIM3v0gbds
+                                      + here->BSIM3v0gbgs + here->BSIM3v0gbbs);
+            }
             *(here->BSIM3v0DPdPtr) -= m * gdpr;
             *(here->BSIM3v0DPgPtr) += m * Gm;
             *(here->BSIM3v0DPbPtr) -= m * (gbd - Gmbs);

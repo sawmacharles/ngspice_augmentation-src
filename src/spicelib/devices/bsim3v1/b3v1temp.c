@@ -106,6 +106,7 @@ int Size_Not_Found;
                       && (here->BSIM3v1w == pSizeDependParamKnot->Width))
                   {   Size_Not_Found = 0;
                       here->pParam = pSizeDependParamKnot;
+                      pParam = here->pParam;
                   }
                   else
                   {   pLastKnot = pSizeDependParamKnot;
@@ -642,6 +643,15 @@ int Size_Not_Found;
                   T2 = (T0 + 2.0 * T0 * T0);
                   pParam->BSIM3v1thetaRout = pParam->BSIM3v1pdibl1 * T2
                                          + pParam->BSIM3v1pdibl2;
+              }
+
+              /* the perimeter limits of the parameter check, for every device */
+              if (model->BSIM3v1unitLengthSidewallJctCap > 0.0
+                      || model->BSIM3v1unitLengthGateSidewallJctCap > 0.0)
+              {   if (here->BSIM3v1drainPerimeter < pParam->BSIM3v1weff)
+                      here->BSIM3v1drainPerimeter = pParam->BSIM3v1weff;
+                  if (here->BSIM3v1sourcePerimeter < pParam->BSIM3v1weff)
+                      here->BSIM3v1sourcePerimeter = pParam->BSIM3v1weff;
               }
 
               /* process source/drain series resistance */

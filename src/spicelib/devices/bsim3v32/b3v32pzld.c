@@ -318,28 +318,28 @@ double m;
               *(here->BSIM3v32BdpPtr) -= m * (gbd - gbbdp);
               *(here->BSIM3v32BspPtr) -= m * (gbs - gbbsp);
 
-              *(here->BSIM3v32DPgPtr) += Gm + dxpart * xgtg
-                                   + T1 * ddxpart_dVg + gbdpg;
-              *(here->BSIM3v32DPdpPtr) += gdpr + gds + gbd + RevSum
-                                    + dxpart * xgtd + T1 * ddxpart_dVd + gbdpdp;
-              *(here->BSIM3v32DPspPtr) -= gds + FwdSum - dxpart * xgts
-                                    - T1 * ddxpart_dVs - gbdpsp;
-              *(here->BSIM3v32DPbPtr) -= gbd - Gmbs - dxpart * xgtb
-                                   - T1 * ddxpart_dVb - gbdpb;
+              *(here->BSIM3v32DPgPtr) += m * (Gm + dxpart * xgtg
+                                   + T1 * ddxpart_dVg + gbdpg);
+              *(here->BSIM3v32DPdpPtr) += m * (gdpr + gds + gbd + RevSum
+                                    + dxpart * xgtd + T1 * ddxpart_dVd + gbdpdp);
+              *(here->BSIM3v32DPspPtr) -= m * (gds + FwdSum - dxpart * xgts
+                                    - T1 * ddxpart_dVs - gbdpsp);
+              *(here->BSIM3v32DPbPtr) -= m * (gbd - Gmbs - dxpart * xgtb
+                                   - T1 * ddxpart_dVb - gbdpb);
 
-              *(here->BSIM3v32SPgPtr) -= Gm - sxpart * xgtg
-                                   - T1 * dsxpart_dVg - gbspg;
-              *(here->BSIM3v32SPspPtr) += gspr + gds + gbs + FwdSum
-                                   + sxpart * xgts + T1 * dsxpart_dVs + gbspsp;
-              *(here->BSIM3v32SPbPtr) -= gbs + Gmbs - sxpart * xgtb
-                                   - T1 * dsxpart_dVb - gbspb;
-              *(here->BSIM3v32SPdpPtr) -= gds + RevSum - sxpart * xgtd
-                                    - T1 * dsxpart_dVd - gbspdp;
+              *(here->BSIM3v32SPgPtr) -= m * (Gm - sxpart * xgtg
+                                   - T1 * dsxpart_dVg - gbspg);
+              *(here->BSIM3v32SPspPtr) += m * (gspr + gds + gbs + FwdSum
+                                   + sxpart * xgts + T1 * dsxpart_dVs + gbspsp);
+              *(here->BSIM3v32SPbPtr) -= m * (gbs + Gmbs - sxpart * xgtb
+                                   - T1 * dsxpart_dVb - gbspb);
+              *(here->BSIM3v32SPdpPtr) -= m * (gds + RevSum - sxpart * xgtd
+                                    - T1 * dsxpart_dVd - gbspdp);
 
-              *(here->BSIM3v32GgPtr) -= xgtg;
-              *(here->BSIM3v32GbPtr) -= xgtb;
-              *(here->BSIM3v32GdpPtr) -= xgtd;
-              *(here->BSIM3v32GspPtr) -= xgts;
+              *(here->BSIM3v32GgPtr) -= m * (xgtg);
+              *(here->BSIM3v32GbPtr) -= m * (xgtb);
+              *(here->BSIM3v32GdpPtr) -= m * (xgtd);
+              *(here->BSIM3v32GspPtr) -= m * (xgts);
 
               if (here->BSIM3v32nqsMod)
               {   *(here->BSIM3v32QqPtr ) += m * (s->real * ScalingFactor);

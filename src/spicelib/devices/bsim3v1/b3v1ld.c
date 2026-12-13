@@ -396,7 +396,7 @@ for (; model != NULL; model = BSIM3v1nextModel(model))
 	  Vbseff = pParam->BSIM3v1vbsc + 0.5 * (T0 + T1);
 	  dVbseff_dVb = 0.5 * (1.0 + T0 / T1);
 	  if (Vbseff < Vbs)
-	  {   Vbseff = Vbs;
+	  {   Vbseff = Vbs; dVbseff_dVb = 1.0;
 	  } /* Added to avoid the possible numerical problems due to computer accuracy. See comments for diffVds */
 
           if (Vbseff > 0.0)
@@ -1128,7 +1128,7 @@ for (; model != NULL; model = BSIM3v1nextModel(model))
           here->BSIM3v1gbgs = Gbg;
           here->BSIM3v1gbds = Gbd;
 
-          here->BSIM3v1csub = Isub - (Gbb * Vbseff + Gbd * Vds + Gbg * Vgs);
+          here->BSIM3v1csub = Isub - (Gbb * Vbs + Gbd * Vds + Gbg * Vgs);
 
 /* Calculate Qinv for Noise analysis */
 
@@ -1146,20 +1146,20 @@ for (; model != NULL; model = BSIM3v1nextModel(model))
               goto finished;
           }
 	  else if (model->BSIM3v1capMod == 0)
-	  {
+	  { double dVbeff = dVbseff_dVb; /* slope of the dc Vbseff, which sqrtPhis follows */
               if (Vbseff < 0.0)
 	      {   Vbseff = Vbs;
                   dVbseff_dVb = 1.0;
               }
 	      else
 	      {   Vbseff = pParam->BSIM3v1phi - Phis;
-                  dVbseff_dVb = -dPhis_dVb;
+                  dVbseff_dVb = -dPhis_dVb * dVbeff;
               }
 
          Vfb = pParam->BSIM3v1vfbcv;
          Vth = Vfb + pParam->BSIM3v1phi + pParam->BSIM3v1k1 * sqrtPhis; 
          Vgst = Vgs_eff - Vth;
-         dVth_dVb = pParam->BSIM3v1k1 * dsqrtPhis_dVb; 
+         dVth_dVb = pParam->BSIM3v1k1 * dsqrtPhis_dVb * dVbeff; 
          dVgst_dVb = -dVth_dVb;
          dVgst_dVg = dVgs_eff_dVg; 
 
@@ -1211,7 +1211,7 @@ for (; model != NULL; model = BSIM3v1nextModel(model))
                     Two_Third_CoxWL = 2.0 * One_Third_CoxWL;
 
                   AbulkCV = Abulk0 * pParam->BSIM3v1abulkCVfactor;
-                  dAbulkCV_dVb = pParam->BSIM3v1abulkCVfactor * dAbulk0_dVb;
+                  dAbulkCV_dVb = pParam->BSIM3v1abulkCVfactor * dAbulk0_dVb * dVbeff;
 	          Vdsat = Vgst / AbulkCV;
 	          dVdsat_dVg = dVgs_eff_dVg / AbulkCV;
 	          dVdsat_dVb = - (Vdsat * dAbulkCV_dVb + dVth_dVb)/ AbulkCV; 
@@ -2354,8 +2354,8 @@ line900:
           }
 
 	   if (model->BSIM3v1type > 0)
-	   {   ceqbs += (here->BSIM3v1cbs - (here->BSIM3v1gbs  - ckt->CKTgmin) * vbs);
-               ceqbd += (here->BSIM3v1cbd - (here->BSIM3v1gbd  - ckt->CKTgmin) * vbd);
+	   {   ceqbs += (here->BSIM3v1cbs - here->BSIM3v1gbs * vbs);
+               ceqbd += (here->BSIM3v1cbd - here->BSIM3v1gbd * vbd);
                /*
                ceqqg = ceqqg;
                ceqqb = ceqqb;
@@ -2364,10 +2364,8 @@ line900:
                */
 	   }
 	   else
-	   {   ceqbs = -ceqbs - (here->BSIM3v1cbs - (here->BSIM3v1gbs
-		     - ckt->CKTgmin) * vbs); 
-               ceqbd = -ceqbd - (here->BSIM3v1cbd - (here->BSIM3v1gbd
-		     - ckt->CKTgmin) * vbd);
+	   {   ceqbs = -ceqbs - (here->BSIM3v1cbs - here->BSIM3v1gbs * vbs); 
+               ceqbd = -ceqbd - (here->BSIM3v1cbd - here->BSIM3v1gbd * vbd);
                ceqqg = -ceqqg;
                ceqqb = -ceqqb;
                ceqqd = -ceqqd;
@@ -2418,7 +2416,7 @@ line900:
            (*(here->BSIM3v1SPbPtr) -= m * ((here->BSIM3v1gbs + Gmbs + gcsgb + gcsdb
                                             + gcssb - sxpart * here->BSIM3v1gtb) - gbspb));
            (*(here->BSIM3v1SPdpPtr) -= m * ((here->BSIM3v1gds + RevSum - gcsdb
-                                             - sxpart * here->BSIM3v1gtd - here->BSIM3v1gbd) - gbspdp));
+                                             - sxpart * here->BSIM3v1gtd) - gbspdp));
  
            *(here->BSIM3v1QqPtr) += m * ((gqdef + here->BSIM3v1gtau));
  

@@ -530,7 +530,7 @@ for (; model != NULL; model = BSIM3v32nextModel(model))
           Vbseff = pParam->BSIM3v32vbsc + 0.5 * (T0 + T1);
           dVbseff_dVb = 0.5 * (1.0 + T0 / T1);
           if (Vbseff < Vbs)
-          {   Vbseff = Vbs;
+          {   Vbseff = Vbs; dVbseff_dVb = 1.0;
           }
 
           if (Vbseff > 0.0)
@@ -1324,20 +1324,20 @@ for (; model != NULL; model = BSIM3v32nextModel(model))
               goto finished;
           }
           else if (model->BSIM3v32capMod == 0)
-          {
+          { double dVbeff = dVbseff_dVb; /* slope of the dc Vbseff, which sqrtPhis follows */
               if (Vbseff < 0.0)
               {   Vbseff = Vbs;
                   dVbseff_dVb = 1.0;
               }
               else
               {   Vbseff = pParam->BSIM3v32phi - Phis;
-                  dVbseff_dVb = -dPhis_dVb;
+                  dVbseff_dVb = -dPhis_dVb * dVbeff;
               }
 
               Vfb = pParam->BSIM3v32vfbcv;
               Vth = Vfb + pParam->BSIM3v32phi + pParam->BSIM3v32k1ox * sqrtPhis;
               Vgst = Vgs_eff - Vth;
-              dVth_dVb = pParam->BSIM3v32k1ox * dsqrtPhis_dVb;
+              dVth_dVb = pParam->BSIM3v32k1ox * dsqrtPhis_dVb * dVbeff;
               dVgst_dVb = -dVth_dVb;
               dVgst_dVg = dVgs_eff_dVg;
 
@@ -1389,7 +1389,7 @@ for (; model != NULL; model = BSIM3v32nextModel(model))
                   Two_Third_CoxWL = 2.0 * One_Third_CoxWL;
 
                   AbulkCV = Abulk0 * pParam->BSIM3v32abulkCVfactor;
-                  dAbulkCV_dVb = pParam->BSIM3v32abulkCVfactor * dAbulk0_dVb;
+                  dAbulkCV_dVb = pParam->BSIM3v32abulkCVfactor * dAbulk0_dVb * dVbeff;
                   Vdsat = Vgst / AbulkCV;
                   dVdsat_dVg = dVgs_eff_dVg / AbulkCV;
                   dVdsat_dVb = - (Vdsat * dAbulkCV_dVb + dVth_dVb)/ AbulkCV;
@@ -2504,8 +2504,8 @@ finished:
                     case BSIM3v32V322:
                     case BSIM3v32V32:
                     default:
-                      czbd = model->BSIM3v32unitAreaJctCap * here->BSIM3v32drainArea;
-                      czbs = model->BSIM3v32unitAreaJctCap * here->BSIM3v32sourceArea;
+                      czbd = model->BSIM3v32unitAreaTempJctCap * here->BSIM3v32drainArea;
+                      czbs = model->BSIM3v32unitAreaTempJctCap * here->BSIM3v32sourceArea;
                   }
                   
                   if (here->BSIM3v32drainPerimeter < pParam->BSIM3v32weff)
@@ -2521,7 +2521,7 @@ finished:
                         case BSIM3v32V322:
                         case BSIM3v32V32:
                         default:
-                          czbdswg = model->BSIM3v32unitLengthGateSidewallJctCap
+                          czbdswg = model->BSIM3v32unitLengthGateSidewallTempJctCap
                             * here->BSIM3v32drainPerimeter;
                       }
                   }
@@ -2539,9 +2539,9 @@ finished:
                         case BSIM3v32V322:
                         case BSIM3v32V32:
                         default:
-                          czbdsw = model->BSIM3v32unitLengthSidewallJctCap
+                          czbdsw = model->BSIM3v32unitLengthSidewallTempJctCap
                                  * (here->BSIM3v32drainPerimeter - pParam->BSIM3v32weff);
-                          czbdswg = model->BSIM3v32unitLengthGateSidewallJctCap
+                          czbdswg = model->BSIM3v32unitLengthGateSidewallTempJctCap
                                   *  pParam->BSIM3v32weff;
                       }
                   }
@@ -2558,7 +2558,7 @@ finished:
                         case BSIM3v32V322:
                         case BSIM3v32V32:
                         default:
-                          czbsswg = model->BSIM3v32unitLengthGateSidewallJctCap
+                          czbsswg = model->BSIM3v32unitLengthGateSidewallTempJctCap
                             * here->BSIM3v32sourcePerimeter;
                       }
                   }
@@ -2576,9 +2576,9 @@ finished:
                         case BSIM3v32V322:
                         case BSIM3v32V32:
                         default:
-                          czbssw = model->BSIM3v32unitLengthSidewallJctCap
+                          czbssw = model->BSIM3v32unitLengthSidewallTempJctCap
                             * (here->BSIM3v32sourcePerimeter - pParam->BSIM3v32weff);
-                          czbsswg = model->BSIM3v32unitLengthGateSidewallJctCap
+                          czbsswg = model->BSIM3v32unitLengthGateSidewallTempJctCap
                             * pParam->BSIM3v32weff;
                       }
                   }
@@ -2634,9 +2634,9 @@ finished:
                       here->BSIM3v32sourceArea,
                       here->BSIM3v32sourcePerimeterGiven,
                       here->BSIM3v32sourcePerimeter,
-                      model->BSIM3v32unitAreaJctCap,
-                      model->BSIM3v32unitLengthSidewallJctCap,
-                      model->BSIM3v32unitLengthGateSidewallJctCap,
+                      model->BSIM3v32unitAreaTempJctCap,
+                      model->BSIM3v32unitLengthSidewallTempJctCap,
+                      model->BSIM3v32unitLengthGateSidewallTempJctCap,
                       &czbd,
                       &czbdsw,
                       &czbdswg,

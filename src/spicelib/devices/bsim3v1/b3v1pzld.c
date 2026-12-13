@@ -101,7 +101,7 @@ double m;
             *(here->BSIM3v1BbPtr ) += m * ((-xcbgb-xcbdb-xcbsb) * s->real);
             *(here->BSIM3v1BbPtr +1) += m * ((-xcbgb-xcbdb-xcbsb) * s->imag);
             *(here->BSIM3v1DPdpPtr ) += m * (xcddb * s->real);
-            *(here->BSIM3v1DPdpPtr +1) += xcddb * s->imag;
+            *(here->BSIM3v1DPdpPtr +1) += m * (xcddb * s->imag);
             *(here->BSIM3v1SPspPtr ) += m * (xcssb * s->real);
             *(here->BSIM3v1SPspPtr +1) += m * (xcssb * s->imag);
             *(here->BSIM3v1GbPtr ) += m * ((-xcggb-xcgdb-xcgsb) * s->real);
@@ -137,6 +137,29 @@ double m;
             *(here->BSIM3v1SspPtr) -= m * gspr;
             *(here->BSIM3v1BdpPtr) -= m * gbd;
             *(here->BSIM3v1BspPtr) -= m * gbs;
+            /* substrate current: the rows of the DC load */
+            *(here->BSIM3v1BgPtr) -= m * here->BSIM3v1gbgs;
+            *(here->BSIM3v1BbPtr) -= m * here->BSIM3v1gbbs;
+            if (here->BSIM3v1mode >= 0)
+            {   *(here->BSIM3v1BdpPtr) -= m * here->BSIM3v1gbds;
+                *(here->BSIM3v1BspPtr) += m * (here->BSIM3v1gbds
+                                     + here->BSIM3v1gbgs + here->BSIM3v1gbbs);
+                *(here->BSIM3v1SPgPtr) += m * here->BSIM3v1gbgs;
+                *(here->BSIM3v1SPbPtr) += m * here->BSIM3v1gbbs;
+                *(here->BSIM3v1SPdpPtr) += m * here->BSIM3v1gbds;
+                *(here->BSIM3v1SPspPtr) -= m * (here->BSIM3v1gbds
+                                      + here->BSIM3v1gbgs + here->BSIM3v1gbbs);
+            }
+            else
+            {   *(here->BSIM3v1BspPtr) -= m * here->BSIM3v1gbds;
+                *(here->BSIM3v1BdpPtr) += m * (here->BSIM3v1gbds
+                                     + here->BSIM3v1gbgs + here->BSIM3v1gbbs);
+                *(here->BSIM3v1DPgPtr) += m * here->BSIM3v1gbgs;
+                *(here->BSIM3v1DPbPtr) += m * here->BSIM3v1gbbs;
+                *(here->BSIM3v1DPspPtr) += m * here->BSIM3v1gbds;
+                *(here->BSIM3v1DPdpPtr) -= m * (here->BSIM3v1gbds
+                                      + here->BSIM3v1gbgs + here->BSIM3v1gbbs);
+            }
             *(here->BSIM3v1DPdPtr) -= m * gdpr;
             *(here->BSIM3v1DPgPtr) += m * Gm;
             *(here->BSIM3v1DPbPtr) -= m * (gbd - Gmbs);
