@@ -335,8 +335,12 @@ SubthresholdComputation:
     if (exact) {
         /* The true slope of the current, but in strong inversion that is a
          * spike at Vds=0, far narrower than a microvolt and as high as
-         * exp(Vgs_Vth/N/Vt): within 1 mV of 0 take the limiting of 1 mV. */
-        Temp3 = Ilimit / ( Ilimit + Warg2 * Wgs * MAX( Wds, 1.e-3 / CONSTvt0 ));
+         * exp(Vgs_Vth/N/Vt): within 1 mV of 0 take the limiting of 1 mV.
+         * Near and below threshold (Wgs < e) the slope is wider than that and
+         * stays exact, up to Wgs = e^3 the limiting comes in. */
+        Temp3 = 0.5 * ( Vgs_Vth / ( N * CONSTvt0 ) - 1.0 );
+        Temp3 = MAX( 0.0, MIN( 1.0, Temp3 )) * 1.e-3 / CONSTvt0;
+        Temp3 = Ilimit / ( Ilimit + Warg2 * Wgs * MAX( Wds, Temp3 ));
         Temp3 = Temp3 * Temp3 * Warg2 * Wgs;
     }
     gds = gds + Temp3 * ( -Wds / N / CONSTvt0 * (dVthdVds + 
