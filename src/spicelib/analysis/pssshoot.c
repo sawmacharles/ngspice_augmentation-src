@@ -841,6 +841,14 @@ pss_run_period(CKTcircuit *ckt, double T, const char *jobname)
     ckt->CKTtime      = 0.0;
     ckt->CKTmode     |= MODEUIC;   /* shooting always restarts from IC */
 
+    /* A pulse or PWL source keeps the time of its next corner from the run
+     * before: while that time lies ahead it sets no breakpoint, and a step
+     * can cut across the corner (tra_lcp with a breakpoint more or less from
+     * the line: 3.5 % of the ripple off).  A forced run has the corners in
+     * its recorded grid. */
+    if (!PSSbreakInstallActive && !PSSreplayActive && !getenv("PSS_STALE_SOURCES"))
+        PSSresetSourceBreaks(ckt);
+
     PSSeventLocateActive = (getenv("PSS_NO_EVENT_LOCATE") == NULL) && g_pss_lag_enabled && !PSSsensActive;
     PSSswLagActive = PSSeventLocateActive;
     pss_hid_restore(ckt);
@@ -7170,6 +7178,7 @@ PSSshootDriven(CKTcircuit *ckt, PSSan *job)
             double stage_len = warmup_periods * T;
             double cumulative = 0.0;
             double *x0_stage_start = TMALLOC(double, n);
+            double *x0_first = TMALLOC(double, n);   /* the deck's initial state */
             int stage = 0;
             g_warm_end = x0_stage_start;   /* (#741) */
             /* card #458 SIXTH pass, speed task, idea 1: offer the detection
@@ -7188,12 +7197,14 @@ PSSshootDriven(CKTcircuit *ckt, PSSan *job)
              * existing Broyden-failed-retry fallback bounds the cost of a
              * bad seed to one wasted trial, never a wrong convergence. */
             int seed_available = 0;
+            int fine_retry = 0, loose_used = 0;
 
-            if (!x0_stage_start) {
+            if (!x0_stage_start || !x0_first) {
                 err = E_NOMEM;
                 goto shoot_cleanup;
             }
             pss_state_get_ic(&map, x0);
+            for (k = 0; k < n; k++) x0_first[k] = x0[k];
 
             for (;;) {
                 int last_stage, this_maxiter;
@@ -7282,6 +7293,7 @@ PSSshootDriven(CKTcircuit *ckt, PSSan *job)
                     double _pt0 = getenv("PSS_SHOOT_PROFILE") ? SPfrontEnd->IFseconds() : 0.0;
                     if (last_stage) warmup_maxstep_factor = 1.0;
                     if (warmup_maxstep_factor > 1.0) {
+                        loose_used = 1;
                         ckt->CKTmaxStep = saved_maxstep * warmup_maxstep_factor;
                         ckt->CKTstep    = ckt->CKTmaxStep;
                     }
@@ -7302,6 +7314,7 @@ PSSshootDriven(CKTcircuit *ckt, PSSan *job)
                             stage_len, err);
                     g_warm_end = NULL;
                     tfree(x0_stage_start);
+                    tfree(x0_first);
                     goto shoot_cleanup;
                 }
                 pss_state_get(&map, ckt, x0);
@@ -7595,6 +7608,28 @@ PSSshootDriven(CKTcircuit *ckt, PSSan *job)
                     if (!converged_flag)
                         g_replay_mode = -1;   /* back to the env/default choice */
                 }
+                /* The probe stages' transients run at a 10x longer step, and
+                 * each stage goes on from the end of the one before.  On a
+                 * buck with a short dead time such a step can jump over the
+                 * whole dead time, and the final stage then starts far from
+                 * the orbit.  Before giving up, do the stabilization once
+                 * more from the initial state at the deck's own step.
+                 * PSS_SHOOT_NO_FINE_RETRY=1: give up at once. */
+                if (!converged_flag && last_stage && loose_used && !fine_retry && g_tl_n == 0 &&
+#ifdef XSPICE
+                    !g_xs_on &&
+#endif
+                    !getenv("PSS_SHOOT_NO_FINE_RETRY")) {
+                    fine_retry = 1;
+                    g_replay_auto_used = 0;
+                    fprintf(stdout, "PSS-SHOOT: the final stage did not converge after a warm-up with long steps; "
+                            "once more with the whole stabilization time at the normal step.\n");
+                    fflush(stdout);
+                    for (k = 0; k < n; k++) x0[k] = x0_first[k];
+                    stage_len = ckt->CKTstabTime;
+                    cumulative = 0.0;
+                    continue;
+                }
                 if (converged_flag || last_stage)
                     break;
 
@@ -7607,6 +7642,7 @@ PSSshootDriven(CKTcircuit *ckt, PSSan *job)
             }
             g_warm_end = NULL;
             tfree(x0_stage_start);
+            tfree(x0_first);
         }
 
         /* Re-tighten for the Floquet re-evaluation and the final

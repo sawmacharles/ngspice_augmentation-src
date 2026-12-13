@@ -330,8 +330,8 @@ env_solve_dense(double *A, double *b, int n, double *x)
  * (Newton evaluates the map at t_land, then a refused jump re-runs at
  * t_n): a stale value either suppresses a PULSE/PWL source's own edges
  * or makes CKTsetBreak() panic ("breakpoint in the past"). */
-static void
-env_reset_source_breaks(CKTcircuit *ckt)
+void
+PSSresetSourceBreaks(CKTcircuit *ckt)
 {
     int vt = CKTtypelook("Vsource");
     int it = CKTtypelook("Isource");
@@ -365,7 +365,7 @@ env_run_period_at(CKTcircuit *ckt, EnvStateMap *map, const double *x_in,
     int err;
 
     env_state_set_ic(map, x_in);
-    env_reset_source_breaks(ckt);
+    PSSresetSourceBreaks(ckt);
 
     if (getenv("PSS_SHOOT_NO_FORCE") != NULL)
         force = 0;   /* same debug/isolation switch pssshoot.c's own period runner honours */

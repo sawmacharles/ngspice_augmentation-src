@@ -71,6 +71,8 @@ void pss_classify_floquet(const PSScomplex *eig, int n, PSSfloquet *out);
 extern int PSSbreakRecordActive;   /* dctran.c: record every accepted time */
 extern int PSSbreakInstallActive;  /* dctran.c: force the recorded times as breakpoints */
 
+/* pssenv.c: the V and I sources schedule their next corner anew (before a run that starts at time 0 again) */
+void PSSresetSourceBreaks(CKTcircuit *ckt);
 void PSSbreakRecordStep(CKTcircuit *ckt);   /* called right after CKTaccept() */
 /* card #505: exact step-sequence REPLAY (recorded time AND integration order
  * per accepted step, no LTE control) for forced period runs; see
