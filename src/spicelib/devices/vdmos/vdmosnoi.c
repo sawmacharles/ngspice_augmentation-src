@@ -46,6 +46,9 @@ VDMOSnoise (int mode, int operation, GENmodel *genmodel, CKTcircuit *ckt,
     "_rs",              /* noise due to rs */
     "_id",              /* noise due to id */
     "_1overf",          /* flicker (1/f) noise */
+    "_rds",             /* noise due to rds */
+    "_rb",              /* noise due to rb, body diode */
+    "_dio",             /* shot noise of the body diode */
     ""                  /* total transistor noise */
     };
 
@@ -108,20 +111,34 @@ VDMOSnoise (int mode, int operation, GENmodel *genmodel, CKTcircuit *ckt,
             NevalSrc(&noizDens[VDMOSFLNOIZ], NULL, ckt,
                  N_GAIN,inst->VDMOSdNodePrime, inst->VDMOSsNodePrime,
                  (double)0.0);
-            // VDMOScd is scaled with m, no need to scale coxSquared (which is a constant)
-            // Should be proportional to m
-            noizDens[VDMOSFLNOIZ] *= model->VDMOSfNcoef * 
+            // VDMOScd is the current of all m devices: m times the noise of one
+            noizDens[VDMOSFLNOIZ] *= model->VDMOSfNcoef * inst->VDMOSm *
                  exp(model->VDMOSfNexp *
-                 log(MAX(fabs(inst->VDMOScd),N_MINLOG))) /
+                 log(MAX(fabs(inst->VDMOScd / inst->VDMOSm),N_MINLOG))) /
                  (data->freq * coxSquared);
             lnNdens[VDMOSFLNOIZ] = 
                  log(MAX(noizDens[VDMOSFLNOIZ],N_MINLOG));
+
+            NevalSrc(&noizDens[VDMOSRDSNOIZ],&lnNdens[VDMOSRDSNOIZ],
+                 ckt,THERMNOISE,inst->VDMOSdNode,inst->VDMOSsNode,
+                 inst->VDMOSdsConductance);
+
+            NevalSrc(&noizDens[VDMOSRBNOIZ],&lnNdens[VDMOSRBNOIZ],
+                 ckt,THERMNOISE,inst->VDIOposPrimeNode,inst->VDMOSsNode,
+                 inst->VDIOtConductance * tempRatioSH);
+
+            NevalSrc(&noizDens[VDMOSDIONOIZ],&lnNdens[VDMOSDIONOIZ],
+                 ckt,SHOTNOISE,inst->VDIOposPrimeNode,inst->VDMOSdNode,
+                 *(ckt->CKTstate0 + inst->VDIOcurrent));
 
             noizDens[VDMOSTOTNOIZ] = noizDens[VDMOSRDNOIZ] +
                              noizDens[VDMOSRGNOIZ] +
                              noizDens[VDMOSRSNOIZ] +
                              noizDens[VDMOSIDNOIZ] +
-                             noizDens[VDMOSFLNOIZ];
+                             noizDens[VDMOSFLNOIZ] +
+                             noizDens[VDMOSRDSNOIZ] +
+                             noizDens[VDMOSRBNOIZ] +
+                             noizDens[VDMOSDIONOIZ];
             lnNdens[VDMOSTOTNOIZ] = 
                  log(MAX(noizDens[VDMOSTOTNOIZ], N_MINLOG));
 

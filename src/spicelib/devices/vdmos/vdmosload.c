@@ -371,8 +371,10 @@ VDMOSload(GENmodel *inModel, CKTcircuit *ckt)
                 double t0 = 1 + lambda*vds;
                 double t1 = 1 + theta*vdsat;
                 double betap = Beta*t0/t1;
-                double dbetapdvgs = -Beta*theta*t0/(t1*t1);
-                double dbetapdvds = Beta*lambda/t1;
+                /* vdsat is zero, and stays so, below the threshold */
+                double dbetapdvgs = (vdsat > 0) ? -Beta*theta*t0/(t1*t1) : 0.0;
+                /* slope per volt of Vds, which is -vds in the inverse mode */
+                double dbetapdvds = here->VDMOSmode*Beta*lambda/t1;
 
                 double vgstr = vgst;              /* save before smoothing */
                 double t2 = exp((vgstr-shift)/slope);

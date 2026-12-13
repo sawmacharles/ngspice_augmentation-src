@@ -139,7 +139,7 @@ void VDMOStempUpdate(VDMOSmodel *inModel, VDMOSinstance *here, double TjK, CKTci
         /* tlev == 0 */
         tBreakdownVoltage = fabs(model->VDIObv);
 
-        cbv = model->VDIOibv;
+        cbv = here->VDMOSm * model->VDIOibv;   /* VDIOtSatCur contains m, too */
 
         if (cbv < here->VDIOtSatCur * tBreakdownVoltage / vt) {
 #ifdef TRACE

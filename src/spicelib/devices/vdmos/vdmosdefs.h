@@ -44,6 +44,9 @@ enum {
     VDMOSRSNOIZ,
     VDMOSIDNOIZ,
     VDMOSFLNOIZ,
+    VDMOSRDSNOIZ,
+    VDMOSRBNOIZ,
+    VDMOSDIONOIZ,
     VDMOSTOTNOIZ,
     /* finally, the number of noise sources */
     VDMOSNSRCS
