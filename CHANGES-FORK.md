@@ -666,3 +666,28 @@ Not changed: SOI levels 10, 56 and 57 tie a floating body to the terminal named 
 - `66ff98bf6` BJT: the bias dependence of the base resistance in the small signal
 - `a984d5440` VDMOS: noise of RB, RDS and the body diode; breakdown with M
 - `8d1a210d9` current-controlled switch: ON on the element line in the hysteresis window
+
+## s176 — Device models: two regressions of s175; diode, VDMOS, MOS2, BSIM2, BSIM3, BSIM4 and SOI faults
+
+10 commits. Results change for the decks below; *DC and transient* marks the cases that go beyond `.ac`, `.noise` and `.pz`.
+
+- **Two faults that s175 itself brought in.** HFET level 5 with `gatemod=1` found no operating point, or hung, at VDS = 0 (and was wrong for VDS < 0 in every older version too). BSIM1 (level 4) in `.ac`, `.noise` and `.pz`: the bulk capacitances were 0 with the bulk exactly on the source, and the output conductance at VDS = 0 was many orders of magnitude too large.
+- **Diode** with a sidewall resistor (`rsw`) and a transit time: the sidewall had no diffusion charge in `.ac`. *Transient:* it stored its capacitance in place of its charge, so reverse recovery of such diodes changes.
+- **VDMOS** with `rq` and `vq` but without `rd`: the quasi-saturation had no effect, and at VDS = 0 or below there was no operating point. *DC and transient:* it works without `rd` now.
+- **BSIM3** 3.0. *DC and transient:* `ngate` without `vth0` used a flat band of 0 V for the gate depletion and -1 V for the threshold (0.4 % of the current in one case). Flicker noise of `noimod=2` was 38 % too high in V/rtHz at room temperature (273.15 added to kelvin).
+- **BSIM3 3.1 to 3.3, BSIM4 4.5** with `capmod=0` and `ngate`: capacitances in `.ac` had the gate depletion twice. BSIM3 3.1, 40/60 partition: wrong bulk-drain capacitance.
+- **BSIM2:** gmbs and the body capacitances with a forward biased body or `VDS` < 0 (9 % in one case).
+- **MOS2** without `lambda` and `vmax`: the output conductance in `.ac` at VDS = 0 exactly was 14 % low in one case.
+- **BSIM4 4.5** with `lambda` (velocity overshoot): the output conductance in `.ac` was 3 % high in one case.
+- **SOI** levels 55 and 56: the source and drain capacitances to the substrate (`csdmin`, `csdesw`) were missing in `.ac`. Level 57: capacitances with `delvt`.
+
+- `e578034fc` VDMOS: quasi-saturation (RQ, VQ) without RD
+- `b10b9bf64` HFET level 5: gate currents of GATEMOD=1 at and below VDS = 0
+- `fa06dd6fe` BSIM1: small-signal values at VBS = 0 and VDS = 0
+- `6cd5489bf` BSIM2: K2 slope for a forward biased body, overlap width in .ac
+- `217795e2b` Diode: transit time charge of the sidewall with RSW
+- `59bc99ee9` SOI 55, 56: source and drain to substrate capacitance in .ac; SOI 57: DELVT
+- `ce9bab2cc` BSIM3 3.1 to 3.3, BSIM4 4.5: CAPMOD=0 with NGATE; VBM at VBS = 0
+- `886ebc67b` BSIM3 3.0: NGATE without VTH0, temperature of the NOIMOD=2 flicker noise
+- `bf645b62c` MOS2: output conductance at VDS = 0 exactly
+- `b6c7fef5c` BSIM4 4.5: slope of the saturation field with LAMBDA
