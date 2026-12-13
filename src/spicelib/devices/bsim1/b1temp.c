@@ -60,9 +60,10 @@ B1temp(GENmodel *inModel, CKTcircuit *ckt)
                     model->B1modName, here->B1name);
                 return(E_BADPARM);
             }
-            here->B1GDoverlapCap=EffChanWidth *model->B1gateDrainOverlapCap;
-            here->B1GSoverlapCap=EffChanWidth*model->B1gateSourceOverlapCap;
-            here->B1GBoverlapCap=here->B1l * model->B1gateBulkOverlapCap;
+            /* width and length as in B1load */
+            here->B1GDoverlapCap=here->B1w * model->B1gateDrainOverlapCap;
+            here->B1GSoverlapCap=here->B1w * model->B1gateSourceOverlapCap;
+            here->B1GBoverlapCap=EffChanLength * model->B1gateBulkOverlapCap;
 
             /* process drain series resistance */
             if( (here->B1drainConductance=model->B1sheetResistance *

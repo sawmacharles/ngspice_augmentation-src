@@ -206,9 +206,9 @@ B1evaluate(double vds, double vbs, double vgs, B1instance *here, B1model *model,
     dGdVbs  =  -0.8364 * (1-G) * (1-G);
     dAdVbs  =  0.25 * K1 / SqrtVpb *(2*dGdVbs + G/Vpb);
     if (exact) {
-        if (vbs >= 0)       /* Vpb is constant there */
+        if (vbs > 0)        /* Vpb is constant there */
             dVthdVbs  =  - dEtadVbs * vds;
-        if (vbs >= 0 || 1. + 0.5*G*K1/SqrtVpb < 1.0)
+        if (vbs > 0 || 1. + 0.5*G*K1/SqrtVpb < 1.0)
             dAdVbs = 0;
     }
 
@@ -332,7 +332,13 @@ SubthresholdComputation:
 /*    if ( Temp3 > Ilimit ) Temp3=Ilimit;*/
     gm  =  gm + Temp1 * Iexp / ( N * CONSTvt0 );
     /* gds term has been modified to prevent blow up at Vds=0 */
-    if (exact) Temp3 = Temp1 * Warg2 * Wgs;
+    if (exact) {
+        /* The true slope of the current, but in strong inversion that is a
+         * spike at Vds=0, far narrower than a microvolt and as high as
+         * exp(Vgs_Vth/N/Vt): within 1 mV of 0 take the limiting of 1 mV. */
+        Temp3 = Ilimit / ( Ilimit + Warg2 * Wgs * MAX( Wds, 1.e-3 / CONSTvt0 ));
+        Temp3 = Temp3 * Temp3 * Warg2 * Wgs;
+    }
     gds = gds + Temp3 * ( -Wds / N / CONSTvt0 * (dVthdVds + 
         Vgs_Vth * ND / N ) + Warg1 / CONSTvt0 );
     gmbs  =  gmbs - Temp1 * Iexp * (dVthdVbs + Vgs_Vth * NB / N ) /  
@@ -387,10 +393,10 @@ ChargeComputation:
         Arg2 = Vgs_Vth - 0.5 * Arg1;
         Arg3 = vds - Arg1;
         Arg5 = Arg1 * Arg1;
-        dVthdVbs = (vbs < 0) ? - 0.5 * K1 / SqrtVpb : 0.0;
+        dVthdVbs = (vbs <= 0) ? - 0.5 * K1 / SqrtVpb : 0.0;
         dAdVbs = 0.5 * K1 * (0.5 * G / Vpb - 0.8364 * (1 -G) * (1 - G) ) / 
             SqrtVpb ;
-        if (vbs >= 0) dAdVbs = 0.0;    /* Vpb is constant there */
+        if (vbs > 0) dAdVbs = 0.0;     /* Vpb is constant there */
         Ent = MAX(Arg2,1.0e-8);
         dEntdVds =  - 0.5 * A;
         dEntdVbs =  - dVthdVbs - 0.5 * vds * dAdVbs;
@@ -500,9 +506,9 @@ ChargeComputation:
         Arg2 = Vgs_Vth-0.5*Arg1;
         Arg3 = vds-Arg1;
         Arg5 = Arg1*Arg1;
-        dVthdVbs = (vbs < 0) ? - 0.5 * K1 / SqrtVpb : 0.0;
+        dVthdVbs = (vbs <= 0) ? - 0.5 * K1 / SqrtVpb : 0.0;
         dAdVbs = 0.5*K1*(0.5*G/Vpb-0.8364*(1-G)*(1-G))/SqrtVpb;
-        if (vbs >= 0) dAdVbs = 0.0;    /* Vpb is constant there */
+        if (vbs > 0) dAdVbs = 0.0;     /* Vpb is constant there */
         Ent = MAX(Arg2,1.0e-8);
         dEntdVds = -0.5*A;
         dEntdVbs = -dVthdVbs-0.5*vds*dAdVbs;
