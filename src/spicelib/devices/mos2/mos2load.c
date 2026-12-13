@@ -440,6 +440,8 @@ next1:      if(vbs <= -3*vt) {
             double sphi = 0.0;    /* square root of phi */
             double sphi3 = 0.0;   /* square root of phi cubed */
             double barg;
+            double bargd;   /* d(barg**3)/d(vds)/1.5, barg itself but for forward bulk */
+            double bsargd = 0.0; /* the same at vdsat */
             double d2bdb2;
             double factor;
             double dbrgdb;
@@ -490,8 +492,12 @@ next1:      if(vbs <= -3*vt) {
             double vgsx;
             double ufact;
             double ueff;
-            double dsdvgs;
-            double dsdvbs;
+            double dsdvgs = 0.0;
+            double dsdvbs = 0.0;
+            double dsdvds = 0.0;
+            double dvxdvg = 1.0; /* slopes of vgsx */
+            double dvxdvb = 0.0;
+            double dvxdvd = 0.0;
             double a1;
             double a3;
             double a;
@@ -527,12 +533,8 @@ next1:      if(vbs <= -3*vt) {
             double dldsat;
             double xdv;
             double xlv;
-            double vqchan;
-            double dqdsat;
             double vl;
-            double dfundg;
-            double dfunds;
-            double dfundb;
+            double dldu = 0.0;   /* shortening against the mobility factor */
             double xls;
             double dldvgs;
             double dldvds;
@@ -585,6 +587,7 @@ next1:      if(vbs <= -3*vt) {
                 barg = sqrt(phiMinVbs+lvds);
                 dbrgdb = -0.5/barg;
                 d2bdb2 = 0.5*dbrgdb/(phiMinVbs+lvds);
+                bargd = barg;
             } else {
                 sphi = sqrt(here->MOS2tPhi);/* added by HT 050523 */
                 sphi3 = here->MOS2tPhi*sphi;/* added by HT 050523 */
@@ -592,6 +595,7 @@ next1:      if(vbs <= -3*vt) {
                 tmp = barg/sphi3;
                 dbrgdb = -0.5*barg*tmp;
                 d2bdb2 = -dbrgdb*tmp;
+                bargd = -2.0*barg*barg*dbrgdb;
             }
             /*
              *  calculate threshold voltage (von)
@@ -743,6 +747,11 @@ line500:
             dgdvbs = dgddvb;
             if (model->MOS2fastSurfaceStateDensity != 0 && OxideCap != 0) {
                 vgsx = MAX(lvgs,von);
+                if (lvgs <= von) {
+                    dvxdvg = 0.0;
+                    dvxdvb = dodvbs;
+                    dvxdvd = dodvds;
+                }
             }
             if (gammad > 0) {
                 gammd2 = gammad*gammad;
@@ -754,18 +763,34 @@ line500:
                 } else {
                     arg1 = sqrt(1.0+4.0*argv/gammd2);
                     vdsat = (vgsx-vbin)/eta+gammd2*(1.0-arg1)/2.0;
-                    vdsat = MAX(vdsat,0.0);
                     dsdvgs = (1.0-1.0/arg1)/eta;
                     dsdvbs = (gammad*(1.0-arg1)+2.0*argv/(gammad*arg1))/
                         eta*dgdvbs+1.0/arg1+factor*dsdvgs;
+                    dsdvds = (gammad*(1.0-arg1)+2.0*argv/(gammad*arg1))/
+                        eta*dgdvds+dsdvgs*dvxdvd;
+                    dsdvbs += dsdvgs*dvxdvb;
+                    dsdvgs *= dvxdvg;
+                    if (vdsat <= 0.0) {
+                        /* below threshold: no current, no slope */
+                        vdsat = 0.0;
+                        dsdvgs = 0.0;
+                        dsdvbs = 0.0;
+                        dsdvds = 0.0;
+                    }
                 }
             } else {
                 vdsat = (vgsx-vbin)/eta;
-                vdsat = MAX(vdsat,0.0);
-                dsdvgs = 1.0;
-                dsdvbs = 0.0;
+                dsdvgs = dvxdvg/eta;
+                dsdvbs = (factor+dvxdvb)/eta;
+                dsdvds = dvxdvd/eta;
+                if (vdsat <= 0.0) {
+                    vdsat = 0.0;
+                    dsdvgs = dsdvbs = dsdvds = 0.0;
+                }
             }
-            if (model->MOS2maxDriftVel > 0) {
+            /* Below threshold there is no channel charge and no current, and the
+             * equation below then has only roots without a meaning. */
+            if (model->MOS2maxDriftVel > 0 && vdsat > 0.0) {
                 /* 
                  *     evaluate saturation voltage and its derivatives 
                  *     according to baum's theory of scattering velocity 
@@ -832,7 +857,27 @@ line500:
                     xvalid = x4[j-1];
                 }
                 if (jknt > 0) {
+                    /* The slopes follow from the condition the root
+                     * fulfils: vl*charge = ueff*ip, carrier velocity times
+                     * charge at the drain end = channel current. */
+                    double dfds, dfdx, dfdgam, dfdb, dfdu, bs, dbsdb, bo, ip;
+
                     vdsat = xvalid*xvalid-phiMinVbs;
+                    bs = xvalid;
+                    dbsdb = -0.5/bs;
+                    bo = (bs*bs*bs-sarg3)/1.5;
+                    vl = model->MOS2maxDriftVel*EffectiveLength;
+                    ip = ((vgsx-vbin)/eta-0.5*vdsat)*vdsat-gammad*bo;
+                    dfds = vl*(-1.0+gammad*dbsdb)-
+                        ueff*((vgsx-vbin)/eta-vdsat-gammad*bs);
+                    dfdx = (vl-ueff*vdsat)/eta;
+                    dfdgam = (-vl*bs+ueff*bo)/eta;
+                    dfdb = vl*(factor/eta-gammad*dbsdb)-ueff*(factor/eta*vdsat-
+                        2.0*gammad*(bs*bs*dbsdb-sarg1*sarg1*dsrgdb));
+                    dfdu = -ip*ueff/ufact;
+                    dsdvgs = -(dfdx*dvxdvg+dfdu*dudvgs)/dfds;
+                    dsdvds = -(dfdx*dvxdvd+dfdgam*dgdvds+dfdu*dudvds)/dfds;
+                    dsdvbs = -(dfdx*dvxdvb+dfdb+dfdgam*dgdvbs+dfdu*dudvbs)/dfds;
                 }
             }
             /*
@@ -843,11 +888,13 @@ line500:
                 if ((lvbs-vdsat) <= 0) {
                     bsarg = sqrt(vdsat+phiMinVbs);
                     dbsrdb = -0.5/bsarg;
+                    bsargd = bsarg;
                 } else {
 					sphi = sqrt(here->MOS2tPhi);/* added by HT 050523 */
 					sphi3 = here->MOS2tPhi*sphi;/* added by HT 050523 */
                     bsarg = sphi/(1.0+0.5*(lvbs-vdsat)/here->MOS2tPhi);
                     dbsrdb = -0.5*bsarg*bsarg/sphi3;
+                    bsargd = -2.0*bsarg*bsarg*dbsrdb;
                 }
                 bodys = bsarg*bsarg*bsarg-sarg3;
                 gdbdvs = 2.0*gammad*(bsarg*bsarg*dbsrdb-sarg1*sarg1*dsrgdb);
@@ -861,18 +908,8 @@ line500:
                     xlamda = xlfact*arg1;
                     dldsat = lvds*xlamda/(8.0*sargv);
                 } else {
-                    argv = (vgsx-vbin)/eta-vdsat;
                     xdv = model->MOS2xd/sqrt(model->MOS2channelCharge);
                     xlv = model->MOS2maxDriftVel*xdv/(2.0*ueff);
-                    vqchan = argv-gammad*bsarg;
-                    dqdsat = -1.0+gammad*dbsrdb;
-                    vl = model->MOS2maxDriftVel*EffectiveLength;
-                    dfunds = vl*dqdsat-ueff*vqchan;
-                    dfundg = (vl-ueff*vdsat)/eta;
-                    dfundb = -vl*(1.0+dqdsat-factor/eta)+ueff*
-                        (gdbdvs-dgdvbs*bodys/1.5)/eta;
-                    dsdvgs = -dfundg/dfunds;
-                    dsdvbs = -dfundb/dfunds;
                     if (model->MOS2substrateDoping == 0.0) goto line610;
                     if (xlamda > 0.0) goto line610;
                     argv = lvds-vdsat;
@@ -882,10 +919,14 @@ line500:
                     xlfact = xdv/(EffectiveLength*lvds);
                     xlamda = xlfact*(xls-xlv);
                     dldsat = dldsat/EffectiveLength;
+                    /* no channel shortening below vdsat, so no slope */
+                    if (lvds <= vdsat) dldsat = 0.0;
+                    /* xlv depends on the mobility */
+                    dldu = xdv/EffectiveLength*(xlv/xls-1.0)*xlv/ufact;
                 }
-                dldvgs = dldsat*dsdvgs;
-                dldvds = -xlamda+dldsat;
-                dldvbs = dldsat*dsdvbs;
+                dldvgs = dldsat*dsdvgs+dldu*dudvgs;
+                dldvds = -xlamda+dldsat-dldsat*dsdvds-dldu*dudvds;
+                dldvbs = dldsat*dsdvbs+dldu*dudvbs;
             } else {
 line610:
                 dldvgs = 0.0;
@@ -957,13 +998,16 @@ line610:
             if (lvds > vdsat) {
                 barg = bsarg;
                 dbrgdb = dbsrdb;
+                bargd = bsargd;
                 body = bodys;
                 gdbdv = gdbdvs;
             }
             cdson = beta1*((von-vbin-eta*vdson*0.5)*vdson-gammad*body/1.5);
-            didvds = beta1*(von-vbin-eta*vdson-gammad*barg);
+            didvds = beta1*(von-vbin-eta*vdson-gammad*bargd);
             gdson = -cdson*dldvds/clfact-beta1*dgdvds*body/1.5;
+            gdson = gdson+beta1*dodvds*vdson;
             if (lvds < vdsat) gdson = gdson+didvds;
+            else gdson = gdson+didvds*dsdvds;
             gbson = -cdson*dldvbs/clfact+beta1*
                 (dodvbs*vdson+factor*vdson-dgdvbs*body/1.5-gdbdv);
             if (lvds > vdsat) gbson = gbson+didvds*dsdvbs;
@@ -987,7 +1031,7 @@ line900:
                 here->MOS2gm = arg1+beta1*lvds;
                 arg1 = cdrain*(dudvds/ufact-dldvds/clfact);
                 here->MOS2gds = arg1+beta1*(lvgs-vbin-eta*
-                    lvds-gammad*barg-dgdvds*body/1.5);
+                    lvds-gammad*bargd-dgdvds*body/1.5);
                 arg1 = cdrain*(dudvbs/ufact-dldvbs/clfact);
                 here->MOS2gmbs = arg1-beta1*(gdbdv+dgdvbs*body/1.5-factor*lvds);
             } else {
@@ -998,11 +1042,12 @@ line900:
                     vdsat/2.0)*vdsat-gammad*bodys/1.5);
                 arg1 = cdrain*(dudvgs/ufact-dldvgs/clfact);
                 here->MOS2gm = arg1+beta1*vdsat+beta1*(lvgs-
-                    vbin-eta*vdsat-gammad*bsarg)*dsdvgs;
-                here->MOS2gds = cdrain*(dudvds/ufact-dldvds/clfact)-beta1*dgdvds*bodys/1.5;
+                    vbin-eta*vdsat-gammad*bsargd)*dsdvgs;
+                here->MOS2gds = cdrain*(dudvds/ufact-dldvds/clfact)-beta1*dgdvds*bodys/1.5+
+                        beta1*(lvgs-vbin-eta*vdsat-gammad*bsargd)*dsdvds;
                 arg1 = cdrain*(dudvbs/ufact-dldvbs/clfact);
                 here->MOS2gmbs = arg1-beta1*(gdbdvs+dgdvbs*bodys/1.5-factor*
-                        vdsat)+beta1* (lvgs-vbin-eta*vdsat-gammad*bsarg)*dsdvbs;
+                        vdsat)+beta1* (lvgs-vbin-eta*vdsat-gammad*bsargd)*dsdvbs;
             }
             /*
              *     compute charges for "on" region

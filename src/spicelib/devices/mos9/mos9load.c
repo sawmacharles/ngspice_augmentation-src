@@ -557,7 +557,10 @@ next1:      if(vbs <= -3*vt) {
             double dlonxl;
             double xlfact;
             double diddl;
-            double gds0 = 0.0;
+                double gdx;      /* d(cdrain)/d(vdsat) */
+                double dldvs;    /* d(delxl)/d(vdsat) */
+                double dphibs;   /* d(phibs)/d(vbs) */
+            
             double emoncd;
             double ondvt;
             double onxn;
@@ -585,6 +588,7 @@ next1:      if(vbs <= -3*vt) {
                 phibs  =  here->MOS9tPhi-(here->MOS9mode==1?vbs:vbd);
                 sqphbs  =  sqrt(phibs);
                 dsqdvb  =  -0.5/sqphbs;
+                dphibs = -1.0;
             } else {
                 sqphis = sqrt(here->MOS9tPhi);
                 sqphs3 = here->MOS9tPhi*sqphis;
@@ -592,6 +596,7 @@ next1:      if(vbs <= -3*vt) {
                     (here->MOS9tPhi+here->MOS9tPhi));
                 phibs = sqphbs*sqphbs;
                 dsqdvb = -phibs/(sqphs3+sqphs3);
+                dphibs = 2.0*sqphbs*dsqdvb;
             }
             /*
              *.....short channel effect factor
@@ -625,8 +630,8 @@ next1:      if(vbs <= -3*vt) {
             onfbdy = 1.0/(1.0+fbody);
             dfbdvb = -fbodys*dsqdvb/sqphbs+fbodys*dfsdvb/fshort;
             qbonco =gammas*sqphbs+model->MOS9narrowFactor*phibs/EffectiveWidth;
-            dqbdvb = gammas*dsqdvb+model->MOS9gamma*dfsdvb*sqphbs-
-                model->MOS9narrowFactor/EffectiveWidth;
+            dqbdvb = gammas*dsqdvb+model->MOS9gamma*dfsdvb*sqphbs+
+                model->MOS9narrowFactor*dphibs/EffectiveWidth;
                 
             /*
              *.....static feedback effect
@@ -737,6 +742,17 @@ next1:      if(vbs <= -3*vt) {
                 here->MOS9gm = fdrain*here->MOS9gm+dfddvg*cdrain;
                 here->MOS9gds = fdrain*here->MOS9gds+dfddvd*cdrain;
                 here->MOS9gmbs = fdrain*here->MOS9gmbs+dfddvb*cdrain;
+                /* vdsat moves with the terminal voltages, and the current
+                 * has no maximum there */
+                if ((here->MOS9mode*vds) > vdsat) {
+                    gdx = fdrain*Beta*(cdo-0.5*(1.0+fbody)*vdsx)-fd2*onvdsc*cdrain;
+                    here->MOS9gm = here->MOS9gm+gdx*dvsdvg;
+                    here->MOS9gds = here->MOS9gds+gdx*dvsdvd;
+                    here->MOS9gmbs = here->MOS9gmbs+gdx*dvsdvb;
+                    dfddvg = dfddvg-fd2*onvdsc*dvsdvg;
+                    dfddvd = dfddvd-fd2*onvdsc*dvsdvd;
+                    dfddvb = dfddvb-fd2*onvdsc*dvsdvb;
+                }
                 cdrain = fdrain*cdrain;
                 Beta = Beta*fdrain;
             }
@@ -752,10 +768,11 @@ next1:      if(vbs <= -3*vt) {
                  delxl = sqrt(model->MOS9kappa*model->MOS9alpha*vdsat/8);
                  dldvd = 4*delxl*arga*arga*arga/vdsat;
                  arga *= arga;
-                 arga *= arga;
-                 delxl *= arga;
-                 ddldvg = 0.0;
-                 ddldvd = -dldvd;
+                    arga *= arga;
+                    delxl *= arga;
+                    ddldvg = 0.0;
+                    ddldvd = 0.0;
+                    dldvs = -3.5*delxl/vdsat;
                  ddldvb = 0.0;
                  goto line520;
               }
@@ -786,10 +803,16 @@ next1:      if(vbs <= -3*vt) {
             argc = model->MOS9kappa*model->MOS9alpha;
             argb = sqrt(arga*arga+argc*((here->MOS9mode*vds)-vdsat));
             delxl = argb-arga;
-            dldvd = argc/(argb+argb);
-            dldem = 0.5*(arga/argb-1.0)*model->MOS9alpha;
+            if (argb != 0.0) {
+                dldvd = argc/(argb+argb);
+                dldem = 0.5*(arga/argb-1.0)*model->MOS9alpha;
+            } else {
+                dldvd = 0.0;
+                dldem = 0.0;
+            }
             ddldvg = dldem*demdvg;
-            ddldvd = dldem*demdvd-dldvd;
+            ddldvd = dldem*demdvd;
+                dldvs = -dldvd;
             ddldvb = dldem*demdvb;
             goto line520;
 line510:
@@ -803,7 +826,8 @@ line510:
                dldvd = 0.5*delxl/((here->MOS9mode*vds)-vdsat+(vdsat/8));
             }
             ddldvg = 0.0;
-            ddldvd = -dldvd;
+                ddldvd = 0.0;
+                dldvs = ckt->CKTbadMos3 ? -dldvd : -0.875*dldvd;
             ddldvb = 0.0;
             /*
              *.....punch through approximation
@@ -818,6 +842,7 @@ line520:
                 ddldvd = ddldvd*arga;
                 ddldvb = ddldvb*arga;
                 dldvd =  dldvd*arga;
+                    dldvs =  dldvs*arga;
             }
             /*
              *.....saturation region
@@ -829,12 +854,10 @@ line520:
             diddl = cdrain/(EffectiveLength-delxl);
             here->MOS9gm = here->MOS9gm*xlfact+diddl*ddldvg;
             here->MOS9gmbs = here->MOS9gmbs*xlfact+diddl*ddldvb;
-            gds0 = diddl*ddldvd;
-            here->MOS9gm = here->MOS9gm+gds0*dvsdvg;
-            here->MOS9gmbs = here->MOS9gmbs+gds0*dvsdvb;
-            here->MOS9gds = here->MOS9gds*xlfact+diddl*dldvd+gds0*dvsdvd;
-/*          here->MOS9gds = (here->MOS9gds*xlfact)+gds0*dvsdvd-
-                    (cd1*ddldvd/(EffectiveLength*(1-2*dlonxl+dlonxl*dlonxl)));*/
+            here->MOS9gm = here->MOS9gm+diddl*dldvs*dvsdvg;
+            here->MOS9gmbs = here->MOS9gmbs+diddl*dldvs*dvsdvb;
+            here->MOS9gds = here->MOS9gds*xlfact+diddl*(dldvd+ddldvd+dldvs*dvsdvd);
+
 
             /*
              *.....finish strong inversion case
@@ -851,9 +874,6 @@ line700:
                 gms = here->MOS9gm*wfact;
                 gmw = cdrain*ondvt;
                 here->MOS9gm = gmw;
-                if ((here->MOS9mode*vds) > vdsat) {
-                    here->MOS9gm = here->MOS9gm+gds0*dvsdvg*wfact;
-                }
                 here->MOS9gds = here->MOS9gds*wfact+(gms-gmw)*dvodvd;
                 here->MOS9gmbs = here->MOS9gmbs*wfact+(gms-gmw)*dvodvb-gmw*
                     ((here->MOS9mode==1?vgs:vgd)-von)*onxn*dxndvb;

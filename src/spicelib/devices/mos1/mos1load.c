@@ -489,6 +489,9 @@ next1:      if(vbs <= -3*vt) {
                     arg=0;
                 } else {
                     arg=model->MOS1gamma/(sarg+sarg);
+                    /* forward bulk: sarg is linear, its slope that at 0 */
+                    if ((here->MOS1mode==1?vbs:vbd) > 0)
+                        arg=0.5*model->MOS1gamma/sqrt(here->MOS1tPhi);
                 }
                 if (vgst <= 0) {
                     /*

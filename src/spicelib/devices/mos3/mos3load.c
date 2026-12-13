@@ -539,7 +539,10 @@ next1:      if(vbs <= -3*vt) {
 		double dlonxl;
 		double xlfact;
 		double diddl;
-		double gds0 = 0.0;
+                double gdx;      /* d(cdrain)/d(vdsat) */
+                double dldvs;    /* d(delxl)/d(vdsat) */
+                double dphibs;   /* d(phibs)/d(vbs) */
+		
 		double emoncd;
 		double ondvt;
 		double onxn;
@@ -567,6 +570,7 @@ next1:      if(vbs <= -3*vt) {
 		    phibs  =  here->MOS3tPhi-(here->MOS3mode==1?vbs:vbd);
 		    sqphbs  =  sqrt(phibs);
 		    dsqdvb  =  -0.5/sqphbs;
+                dphibs = -1.0;
 		} else {
 		    sqphis = sqrt(here->MOS3tPhi);
 		    sqphs3 = here->MOS3tPhi*sqphis;
@@ -574,6 +578,7 @@ next1:      if(vbs <= -3*vt) {
 				     (here->MOS3tPhi+here->MOS3tPhi));
 		    phibs = sqphbs*sqphbs;
 		    dsqdvb = -phibs/(sqphs3+sqphs3);
+                dphibs = 2.0*sqphbs*dsqdvb;
 		}
 		/*
 		 *.....short channel effect factor
@@ -607,8 +612,8 @@ next1:      if(vbs <= -3*vt) {
 		onfbdy = 1.0/(1.0+fbody);
 		dfbdvb = -fbodys*dsqdvb/sqphbs+fbodys*dfsdvb/fshort;
 		qbonco =gammas*sqphbs+model->MOS3narrowFactor*phibs/EffectiveWidth;
-		dqbdvb = gammas*dsqdvb+model->MOS3gamma*dfsdvb*sqphbs-
-		    model->MOS3narrowFactor/EffectiveWidth;
+		dqbdvb = gammas*dsqdvb+model->MOS3gamma*dfsdvb*sqphbs+
+                model->MOS3narrowFactor*dphibs/EffectiveWidth;
 		/*
 		 *.....static feedback effect
 		 */
@@ -718,7 +723,18 @@ next1:      if(vbs <= -3*vt) {
 		    here->MOS3gm = fdrain*here->MOS3gm+dfddvg*cdrain;
 		    here->MOS3gds = fdrain*here->MOS3gds+dfddvd*cdrain;
 		    here->MOS3gmbs = fdrain*here->MOS3gmbs+dfddvb*cdrain;
-		    cdrain = fdrain*cdrain;
+		                /* vdsat moves with the terminal voltages, and the current
+                 * has no maximum there */
+                if ((here->MOS3mode*vds) > vdsat) {
+                    gdx = fdrain*Beta*(cdo-0.5*(1.0+fbody)*vdsx)-fd2*onvdsc*cdrain;
+                    here->MOS3gm = here->MOS3gm+gdx*dvsdvg;
+                    here->MOS3gds = here->MOS3gds+gdx*dvsdvd;
+                    here->MOS3gmbs = here->MOS3gmbs+gdx*dvsdvb;
+                    dfddvg = dfddvg-fd2*onvdsc*dvsdvg;
+                    dfddvd = dfddvd-fd2*onvdsc*dvsdvd;
+                    dfddvb = dfddvb-fd2*onvdsc*dvsdvb;
+                }
+    cdrain = fdrain*cdrain;
 		    Beta = Beta*fdrain;
 		}
 		/*
@@ -734,10 +750,11 @@ next1:      if(vbs <= -3*vt) {
 			delxl = sqrt(model->MOS3kappa*model->MOS3alpha*vdsat/8);
 			dldvd = 4*delxl*arga*arga*arga/vdsat;
 			arga *= arga;
-			arga *= arga;
-			delxl *= arga;
-			ddldvg = 0.0;
-			ddldvd = -dldvd;
+                    arga *= arga;
+                    delxl *= arga;
+                    ddldvg = 0.0;
+                    ddldvd = 0.0;
+                    dldvs = -3.5*delxl/vdsat;
 			ddldvb = 0.0;
 			goto line520;
 		    }
@@ -777,7 +794,8 @@ next1:      if(vbs <= -3*vt) {
 			dldem = 0.0;
 		}
 		ddldvg = dldem*demdvg;
-		ddldvd = dldem*demdvd-dldvd;
+		ddldvd = dldem*demdvd;
+                dldvs = -dldvd;
 		ddldvb = dldem*demdvb;
 		goto line520;
 line510:
@@ -791,7 +809,8 @@ line510:
 		  dldvd =  0.5*delxl/((here->MOS3mode*vds)-vdsat+(vdsat/8));
 	        }
 		ddldvg = 0.0;
-		ddldvd = -dldvd;
+                ddldvd = 0.0;
+                dldvs = ckt->CKTbadMos3 ? -dldvd : -0.875*dldvd;
 		ddldvb = 0.0;
 		/*
 		 *.....punch through approximation
@@ -806,6 +825,7 @@ line520:
 		ddldvd = ddldvd*arga;
 		ddldvb = ddldvb*arga;
 		dldvd =  dldvd*arga;
+                    dldvs =  dldvs*arga;
 		}
 		/*
 		 *.....saturation region
@@ -818,12 +838,10 @@ line520:
 		diddl = cdrain/(EffectiveLength-delxl);
 		here->MOS3gm = here->MOS3gm*xlfact+diddl*ddldvg;
 		here->MOS3gmbs = here->MOS3gmbs*xlfact+diddl*ddldvb;
-		gds0 = diddl*ddldvd;
-		here->MOS3gm = here->MOS3gm+gds0*dvsdvg;
-		here->MOS3gmbs = here->MOS3gmbs+gds0*dvsdvb;
-		here->MOS3gds = here->MOS3gds*xlfact+diddl*dldvd+gds0*dvsdvd;
-/*              here->MOS3gds = (here->MOS3gds*xlfact)+gds0*dvsdvd-
-	           (cd1*ddldvd/(EffectiveLength*(1-2*dlonxl+dlonxl*dlonxl)));*/
+		here->MOS3gm = here->MOS3gm+diddl*dldvs*dvsdvg;
+		here->MOS3gmbs = here->MOS3gmbs+diddl*dldvs*dvsdvb;
+		here->MOS3gds = here->MOS3gds*xlfact+diddl*(dldvd+ddldvd+dldvs*dvsdvd);
+
 			    
 		/*
 		 *.....finish strong inversion case
@@ -840,9 +858,6 @@ line700:
 		gms = here->MOS3gm*wfact;
 		gmw = cdrain*ondvt;
 		here->MOS3gm = gmw;
-		if ((here->MOS3mode*vds) > vdsat) {
-		    here->MOS3gm = here->MOS3gm+gds0*dvsdvg*wfact;
-		}
 		here->MOS3gds = here->MOS3gds*wfact+(gms-gmw)*dvodvd;
 		here->MOS3gmbs = here->MOS3gmbs*wfact+(gms-gmw)*dvodvb-gmw*
 			    ((here->MOS3mode==1?vgs:vgd)-von)*onxn*dxndvb;

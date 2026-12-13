@@ -3,6 +3,7 @@
 
 target_sources(ngspice_core PRIVATE
     mos6.c
+    mos6acld.c
     mos6ask.c
     mos6conv.c
     mos6del.c
@@ -12,6 +13,7 @@ target_sources(ngspice_core PRIVATE
     mos6mask.c
     mos6mpar.c
     mos6par.c
+    mos6pzld.c
     mos6set.c
     mos6temp.c
     mos6trun.c)
