@@ -2395,8 +2395,8 @@ fprintf(stderr, "Bypass for %s...\n", here->B3SOIDDname);
                   }
 
 		  /* Ibjt */
-		  if ((here->B3SOIDDbjtoff == 1) || (Vds == 0.0) || 
-                     (jbjt == 0.0))
+		  /* not left out at Vds = 0: the base currents Ibs3, Ibd3 flow there too */
+		  if ((here->B3SOIDDbjtoff == 1) || (jbjt == 0.0))
 		  {  
 		     Ibs3 = dIbs3_dVb = dIbs3_dVd = dIbs3_dT = 0.0;
 		     Ibd3 = dIbd3_dVb = dIbd3_dVd = dIbd3_dT = 0.0;

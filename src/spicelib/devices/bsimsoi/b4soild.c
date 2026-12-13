@@ -4734,7 +4734,7 @@ int B4SOILoadOMP(B4SOIinstance *here, CKTcircuit *ckt) {
                         dIbddif_dT = 0;
 
                     /* Ic: Bjt collector current */
-                    if ((here->B4SOIbjtoff == 1) || (Vds == 0.0)) {
+                    if (here->B4SOIbjtoff == 1) { /* at Vds = 0 Ic is 0, its slopes are not */
                         here->B4SOIic = Ic = Gcd = Gcb = GcT = 0.0;
                         dIc_dVb = dIc_dVd = 0.0;  /*bugfix_snps for setting zero */
                     }

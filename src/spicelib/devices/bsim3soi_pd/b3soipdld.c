@@ -2121,7 +2121,7 @@ for (; model != NULL; model = B3SOIPDnextModel(model))
                         dIbddif_dT = 0;
 
                      /* Ic: Bjt collector current */
-                     if ((here->B3SOIPDbjtoff == 1) || (Vds == 0.0)) {
+                     if (here->B3SOIPDbjtoff == 1) { /* at Vds = 0 Ic is 0, its slopes are not */
                         here->B3SOIPDic = Ic = Gcd = Gcb = GcT = 0.0;
                      }
                      else {
