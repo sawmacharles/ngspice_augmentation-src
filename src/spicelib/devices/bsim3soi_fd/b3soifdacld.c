@@ -35,6 +35,7 @@ double cggb, cgdb, cgsb, cgeb, cgT;
 double cdgb, cddb, cdsb, cdeb, cdT;
 double cbgb, cbdb, cbsb, cbeb, cbT;
 double cegb, cedb, cesb, ceeb, ceT;
+double EDextrinsicCap, ESextrinsicCap;
 double GSoverlapCap, GDoverlapCap, GEoverlapCap, FwdSum, RevSum, Gm, Gmbs, Gme, GmT;
 double omega;
 double dxpart, sxpart;
@@ -233,9 +234,12 @@ double m;
 	      GEoverlapCap = here->pParam->B3SOIFDcgeo;
 
               xcegb = (cegb - GEoverlapCap) * omega;
-              xcedb = cedb * omega;
-              xcesb = cesb * omega;
-              xceeb = (ceeb + GEoverlapCap) * omega;
+              /* source and drain to substrate, B3SOIFDqse and B3SOIFDqde in the load */
+              EDextrinsicCap = here->B3SOIFDgcde;
+              ESextrinsicCap = here->B3SOIFDgcse;
+              xcedb = (cedb - EDextrinsicCap) * omega;
+              xcesb = (cesb - ESextrinsicCap) * omega;
+              xceeb = (ceeb + GEoverlapCap + EDextrinsicCap + ESextrinsicCap) * omega;
               xceT  =  ceT * omega;
 
               xcggb = (cggb + GDoverlapCap + GSoverlapCap + GEoverlapCap)
@@ -246,15 +250,15 @@ double m;
               xcgT  = cgT * omega;
 
               xcdgb = (cdgb - GDoverlapCap) * omega;
-              xcddb = (cddb + GDoverlapCap) * omega;
+              xcddb = (cddb + GDoverlapCap + EDextrinsicCap) * omega;
               xcdsb = cdsb * omega;
-              xcdeb = cdeb * omega;
+              xcdeb = (cdeb - EDextrinsicCap) * omega;
               xcdT  = cdT * omega;
 
               xcsgb = -(cggb + cbgb + cdgb + cegb + GSoverlapCap) * omega;
               xcsdb = -(cgdb + cbdb + cddb + cedb) * omega;
-              xcssb = (GSoverlapCap - (cgsb + cbsb + cdsb + cesb)) * omega;
-              xcseb = -(cgeb + cbeb + cdeb + ceeb) * omega;
+              xcssb = (GSoverlapCap + ESextrinsicCap - (cgsb + cbsb + cdsb + cesb)) * omega;
+              xcseb = -(cgeb + cbeb + cdeb + ceeb + ESextrinsicCap) * omega;
               xcsT  = -(cgT + cbT + cdT + ceT) * omega;
 
               xcbgb = cbgb * omega;

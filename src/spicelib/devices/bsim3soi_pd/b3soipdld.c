@@ -2777,8 +2777,9 @@ for (; model != NULL; model = B3SOIPDnextModel(model))
                            ExpVgst *= exp( -(pParam->B3SOIPDdelvt / (n * Vtm)));
 			   Vgsteff = n * Vtm * log(1.0 + ExpVgst);
 			   T0 = ExpVgst / (1.0 + ExpVgst);
-			   T1 = -T0 * (dVth_dVb + Vgst / n * dn_dVb) + Vgsteff / n * dn_dVb;
-			   dVgsteff_dVd = -T0 * (dVth_dVd + Vgst / n * dn_dVd)
+			   T1 = -T0 * (dVth_dVb + (Vgst - pParam->B3SOIPDdelvt) / n * dn_dVb)
+				+ Vgsteff / n * dn_dVb;
+			   dVgsteff_dVd = -T0 * (dVth_dVd + (Vgst - pParam->B3SOIPDdelvt) / n * dn_dVd)
 					  + Vgsteff / n * dn_dVd;
 			   dVgsteff_dVg = T0 * dVgs_eff_dVg;
                            dVgsteff_dVb = T1 * dVbseff_dVb;
