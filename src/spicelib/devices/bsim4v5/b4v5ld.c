@@ -195,6 +195,7 @@ double Xdep, dXdep_dVb, lt1, dlt1_dVb, ltw, dltw_dVb, Delt_vth, dDelt_vth_dVb;
 double Theta0, dTheta0_dVb;
 double TempRatio, tmp1, tmp2, tmp3, tmp4;
 double DIBL_Sft, dDIBL_Sft_dVd, Lambda, dLambda_dVg;
+double dEsatL0_dVg, dEsatL0_dVd, dEsatL0_dVb;
 double Idtot, Ibtot, a1, ScalingFactor;
 
 double Vgsteff, dVgsteff_dVg, dVgsteff_dVd, dVgsteff_dVb; 
@@ -1576,6 +1577,11 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
           diffVds = Vds - Vdseff;
           here->BSIM4v5Vdseff = Vdseff;
           
+          /* VACLM uses the Esat without overshoot, so also its slopes */
+          dEsatL0_dVg = dEsatL_dVg;
+          dEsatL0_dVd = dEsatL_dVd;
+          dEsatL0_dVb = dEsatL_dVb;
+
           /* Velocity Overshoot */
         if((model->BSIM4v5lambdaGiven) && (model->BSIM4v5lambda > 0.0) )
         {  
@@ -1740,9 +1746,9 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
 
               T2 = Vdsat / Esat;
 	      T1 = Leff + T2;
-              dT1_dVg = (dVdsat_dVg - T2 * dEsatL_dVg / Leff) / Esat;
-              dT1_dVd = (dVdsat_dVd - T2 * dEsatL_dVd / Leff) / Esat;
-              dT1_dVb = (dVdsat_dVb - T2 * dEsatL_dVb / Leff) / Esat;
+              dT1_dVg = (dVdsat_dVg - T2 * dEsatL0_dVg / Leff) / Esat;
+              dT1_dVd = (dVdsat_dVd - T2 * dEsatL0_dVd / Leff) / Esat;
+              dT1_dVb = (dVdsat_dVb - T2 * dEsatL0_dVb / Leff) / Esat;
 
               Cclm = FP * PvagTerm * T0 * T1 / (pParam->BSIM4v5pclm * pParam->BSIM4v5litl);
               dCclm_dVg = Cclm * (dFP_dVg / FP + dPvagTerm_dVg / PvagTerm
