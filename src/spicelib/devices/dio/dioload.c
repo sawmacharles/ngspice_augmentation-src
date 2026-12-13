@@ -332,6 +332,8 @@ next1:
                 DIOtempUpdate(model, here, Temp, ckt);
                 vt = CONSTKoverQ * Temp;
                 vte = model->DIOemissionCoeff * vt;
+                vtesw = model->DIOswEmissionCoeff * vt;
+                vterec = model->DIOrecEmissionCoeff * vt;
                 vtebrk = model->DIObrkdEmissionCoeff * vt;
             } else {
                 Temp = here->DIOtemp;
@@ -348,43 +350,44 @@ next1:
             cdswinj = 0.0; gdswinj = 0.0;
 
             if (model->DIOsatSWCurGiven) {               /* sidewall current */
-                double vds;
+                double vds, vts;
                 if (model->DIOresistSWGiven)
                     vds = vdsw;                          /* sidewall voltage used */
                 else
                     vds = vd;                            /* common voltage used */
+                if (model->DIOswEmissionCoeffGiven)
+                    vts = vtesw;                         /* with own characteristic */
+                else
+                    vts = vte;                           /* with common characteristic */
 
-                if (model->DIOswEmissionCoeffGiven) {    /* with own characteristic */
+                if (vds >= -3*vts) {                     /* forward */
 
-                    if (vds >= -3*vtesw) {               /* forward */
+                    evd = exp(vds/vts);
+                    cdsw = csatsw*(evd-1);
+                    gdsw = csatsw*evd/vts;
+                    cdswinj = cdsw; gdswinj = gdsw;
+                    cdsw_dT = csatsw_dT * (evd - 1) - csatsw * vds * evd / (vts * Temp);
 
-                        evd = exp(vds/vtesw);
-                        cdsw = csatsw*(evd-1);
-                        gdsw = csatsw*evd/vtesw;
-                        cdswinj = cdsw; gdswinj = gdsw;
-                        cdsw_dT = csatsw_dT * (evd - 1) - csatsw * vds * evd / (vtesw * Temp);
+                } else if ((!(model->DIObreakdownVoltageGiven)) ||
+                        model->DIOresistSWGiven ||       /* no breakdown for separate sidewall diode */
+                        vds >= -here->DIOtBrkdwnV) {     /* reverse */
 
-                    } else if ((!(model->DIObreakdownVoltageGiven)) ||
-                            vds >= -here->DIOtBrkdwnV) { /* reverse */
+                    argsw = 3*vts/(vds*CONSTe);
+                    argsw = argsw * argsw * argsw;
+                    argsw_dT = 3 * argsw / Temp;
+                    cdsw = -csatsw*(1+argsw);
+                    gdsw = csatsw*3*argsw/vds;
+                    cdswinj = cdsw; gdswinj = gdsw;
+                    cdsw_dT = -csatsw_dT - (csatsw_dT*argsw + csatsw*argsw_dT);
 
-                        argsw = 3*vtesw/(vds*CONSTe);
-                        argsw = argsw * argsw * argsw;
-                        argsw_dT = 3 * argsw / Temp;
-                        cdsw = -csatsw*(1+argsw);
-                        gdsw = csatsw*3*argsw/vds;
-                        cdswinj = cdsw; gdswinj = gdsw;
-                        cdsw_dT = -csatsw_dT - (csatsw_dT*argsw + csatsw*argsw_dT);
+                } else {                                 /* breakdown */
+                    double evrev_dT;
 
-                    } else if (!model->DIOresistSWGiven){ /* breakdown, but not for separate sidewall diode */
-                        double evrev_dT;
-
-                        evrev = exp(-(here->DIOtBrkdwnV+vds)/vtebrk);
-                        evrev_dT = (here->DIOtBrkdwnV+vds)*evrev/(vtebrk*Temp);
-                        cdsw = -csatsw*evrev;
-                        gdsw = csatsw*evrev/vtebrk;
-                        cdsw_dT = -(csatsw_dT*evrev + csatsw*evrev_dT);
-
-                    }
+                    evrev = exp(-(here->DIOtBrkdwnV+vds)/vtebrk);
+                    evrev_dT = (here->DIOtBrkdwnV+vds)*evrev/(vtebrk*Temp);
+                    cdsw = -csatsw*evrev;
+                    gdsw = csatsw*evrev/vtebrk;
+                    cdsw_dT = -(csatsw_dT*evrev + csatsw*evrev_dT);
 
                 }
 
@@ -394,19 +397,12 @@ next1:
              *   temperature dependent diode saturation current and derivative
              */
 
-            if (vd >= -3*vte) {      /* bottom and sidewall current forward with common voltage */
-                                     /* and with common characteristic */
+            if (vd >= -3*vte) {      /* bottom current forward */
                 evd = exp(vd/vte);
                 cdb = csat*(evd-1);
                 gdb = csat*evd/vte;
                 cdres = cdb; gdres = gdb;
                 cdb_dT = csat_dT * (evd - 1) - csat * vd * evd / (vte * Temp);
-                if ((model->DIOsatSWCurGiven)&&(!model->DIOswEmissionCoeffGiven)) {
-                    cdsw = csatsw*(evd-1);
-                    gdsw = csatsw*evd/vte;
-                    cdswinj = cdsw; gdswinj = gdsw;
-                    cdsw_dT = csatsw_dT * (evd - 1) - csatsw * vd * evd / (vte * Temp);
-                }
                 if (model->DIOrecSatCurGiven) { /* recombination current */
                     evd_rec = exp(vd/vterec);
                     cdb_rec = here->DIOtRecSatCur*(evd_rec-1);
@@ -454,12 +450,6 @@ next1:
                     gdb = gdb + gdb_rec;
                     cdb_dT = cdb_dT + cdb_rec_dT*gen_fac;
                 }
-                if ((model->DIOsatSWCurGiven)&&(!model->DIOswEmissionCoeffGiven)) {
-                    cdsw = -csatsw*(1+arg);
-                    gdsw = csatsw*3*arg/vd;
-                    cdswinj = cdsw; gdswinj = gdsw;
-                    cdsw_dT = -csatsw_dT - (csatsw_dT*arg + csatsw*darg_dT);
-                }
 
             } else {                            /* breakdown */
 
@@ -487,27 +477,19 @@ next1:
                     gdb = gdb + gdb_rec;
                     cdb_dT = cdb_dT + cdb_rec_dT*gen_fac;
                 }
-                if ((model->DIOsatSWCurGiven)
-                    &&(!model->DIOswEmissionCoeffGiven)
-                    &&(!model->DIOresistSWGiven)) { /* no breakdown for separate sidewall diode */
-                    evrev = exp(-(here->DIOtBrkdwnV+vdsw)/vtebrk);
-                    evrev_dT = (here->DIOtBrkdwnV+vdsw)*evrev/(vtebrk*Temp);
-                    cdsw = -csatsw*evrev;
-                    gdsw = csatsw*evrev/vtebrk;
-                    cdsw_dT = -(csatsw_dT*evrev + csatsw*evrev_dT);
-                }
 
             }
 
             if (model->DIOtunSatSWCurGiven) {    /* tunnel sidewall current */
 
+                double vds = model->DIOresistSWGiven ? vdsw : vd;
                 vtetun = model->DIOtunEmissionCoeff * vt;
-                evd = exp(-vd/vtetun);
+                evd = exp(-vds/vtetun);
 
                 cdsw = cdsw - here->DIOtTunSatSWCur * (evd - 1);
                 gdsw = gdsw + here->DIOtTunSatSWCur * evd / vtetun;
                 cdsw_dT = cdsw_dT - here->DIOtTunSatSWCur_dT * (evd - 1)
-                                  - here->DIOtTunSatSWCur * vd * evd / (vtetun * Temp);
+                                  - here->DIOtTunSatSWCur * vds * evd / (vtetun * Temp);
 
             }
 
