@@ -161,6 +161,7 @@ double gcsgb, gcssb, MJD, MJSWD, MJSWGD, MJS, MJSWS, MJSWGS;
 double qgate=0.0, qbulk=0.0, qdrn=0.0, qsrc, cqgate, cqbody, cqdrn;
 double Vdb, Vds, Vgs, Vbs, Gmbs, FwdSum, RevSum;
 double Igidl, Ggidld, Ggidlg, Ggidlb;
+double dIgb_dVbs;
 double Voxacc=0.0, dVoxacc_dVg=0.0, dVoxacc_dVb=0.0;
 double Voxdepinv=0.0, dVoxdepinv_dVg=0.0, dVoxdepinv_dVd=0.0, dVoxdepinv_dVb=0.0;
 double VxNVt=0.0, ExpVxNVt, Vaux=0.0, dVaux_dVg=0.0, dVaux_dVd=0.0, dVaux_dVb=0.0;
@@ -2844,7 +2845,7 @@ for (; model != NULL; model = BSIM4nextModel(model))
 
               T2 = (Vgs - Vbs) * Vaux;
               dT2_dVg = Vaux + (Vgs - Vbs) * dVaux_dVg;
-              dT2_dVb = -Vaux + (Vgs - Vbs) * dVaux_dVb;
+              dT2_dVb = (Vgs - Vbs) * dVaux_dVb; /* Vbs itself: dIgb_dVbs */
 
               T11 = 4.97232e-7 * pParam->BSIM4weff
           * pParam->BSIM4leff * pParam->BSIM4ToxRatio;
@@ -2873,6 +2874,7 @@ for (; model != NULL; model = BSIM4nextModel(model))
               Igbacc = T11 * T2 * T6;
               dIgbacc_dVg = T11 * (T2 * dT6_dVg + T6 * dT2_dVg);
               dIgbacc_dVb = T11 * (T2 * dT6_dVb + T6 * dT2_dVb);
+              dIgb_dVbs = -T11 * T6 * Vaux;
 
 
               T0 = tmp * pParam->BSIM4nigbinv;
@@ -2900,7 +2902,7 @@ for (; model != NULL; model = BSIM4nextModel(model))
               T2 = (Vgs - Vbs) * Vaux;
               dT2_dVg = Vaux + (Vgs - Vbs) * dVaux_dVg;
               dT2_dVd = (Vgs - Vbs) * dVaux_dVd;
-              dT2_dVb = -Vaux + (Vgs - Vbs) * dVaux_dVb;
+              dT2_dVb = (Vgs - Vbs) * dVaux_dVb; /* Vbs itself: dIgb_dVbs */
 
               T11 *= 0.75610;
               T12 *= 1.31724;
@@ -2930,11 +2932,12 @@ for (; model != NULL; model = BSIM4nextModel(model))
               dIgbinv_dVg = T11 * (T2 * dT6_dVg + T6 * dT2_dVg);
               dIgbinv_dVd = T11 * (T2 * dT6_dVd + T6 * dT2_dVd);
               dIgbinv_dVb = T11 * (T2 * dT6_dVb + T6 * dT2_dVb);
+              dIgb_dVbs -= T11 * T6 * Vaux;
 
               here->BSIM4Igb = Igbinv + Igbacc;
               here->BSIM4gIgbg = dIgbinv_dVg + dIgbacc_dVg;
               here->BSIM4gIgbd = dIgbinv_dVd;
-              here->BSIM4gIgbb = (dIgbinv_dVb + dIgbacc_dVb) * dVbseff_dVb;
+              here->BSIM4gIgbb = (dIgbinv_dVb + dIgbacc_dVb) * dVbseff_dVb + dIgb_dVbs;
           }
           else
           {  here->BSIM4Igb = here->BSIM4gIgbg = here->BSIM4gIgbd

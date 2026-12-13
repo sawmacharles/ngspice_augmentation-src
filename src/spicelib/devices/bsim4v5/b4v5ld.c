@@ -1382,8 +1382,9 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
               T5 = T3 * (T2 + pParam->BSIM4v5ub * T3) + T6;
               T7 = - 2.0 * T6 / T0;
               dDenomi_dVg = (T2 + 2.0 * pParam->BSIM4v5ub * T3) / model->BSIM4v5toxe + T7;
-              dDenomi_dVd = dDenomi_dVg * 2.0 * dVth_dVd;
-              dDenomi_dVb = dDenomi_dVg * 2.0 * dVth_dVb + pParam->BSIM4v5uc * T3;
+              T8 = 2.0 * (dDenomi_dVg + pParam->BSIM4v5ud / T3 / T3 * Vth);
+              dDenomi_dVd = T8 * dVth_dVd;
+              dDenomi_dVb = T8 * dVth_dVb + pParam->BSIM4v5uc * T3;
           }
           else if (model->BSIM4v5mobMod == 1)
           {   T0 = Vgsteff + Vth + Vth;
@@ -1395,8 +1396,9 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
               T7 = - 2.0 * T6 / T0;
               dDenomi_dVg = (pParam->BSIM4v5ua + 2.0 * pParam->BSIM4v5ub * T3) * T2
                           / model->BSIM4v5toxe + T7;
-              dDenomi_dVd = dDenomi_dVg * 2.0 * dVth_dVd;
-              dDenomi_dVb = dDenomi_dVg * 2.0 * dVth_dVb + pParam->BSIM4v5uc * T4;
+              T8 = 2.0 * (dDenomi_dVg + pParam->BSIM4v5ud / T3 / T3 * Vth);
+              dDenomi_dVd = T8 * dVth_dVd;
+              dDenomi_dVb = T8 * dVth_dVb + pParam->BSIM4v5uc * T4;
           }
 	  else
 	  {   T0 = (Vgsteff + here->BSIM4v5vtfbphi1) / model->BSIM4v5toxe;
@@ -1406,10 +1408,11 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
               T3 = T0 / model->BSIM4v5toxe;
               T6 = pParam->BSIM4v5ud / T3 / T3 * Vth * Vth;
 	      T5 = T1 * T2 + T6;
-              T7 = - 2.0 * T6 / T0;
+              T7 = - 2.0 * T6 / T0 / model->BSIM4v5toxe;
  	      dDenomi_dVg = T2 * dT1_dVg + T7;
-              dDenomi_dVd = 0.0;
-              dDenomi_dVb = T1 * pParam->BSIM4v5uc;
+              T8 = 2.0 * pParam->BSIM4v5ud / T3 / T3 * Vth;
+              dDenomi_dVd = T8 * dVth_dVd;
+              dDenomi_dVb = T8 * dVth_dVb + T1 * pParam->BSIM4v5uc;
 	  }
 
 	  if (T5 >= -0.8)
@@ -2286,8 +2289,8 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
 			dVaux_dVd = 0.0;
                   	dVaux_dVb = 0.0;
                   } else if (model->BSIM4v5igcMod == 2) {
-                        dVaux_dVd = -dVgs_eff_dVg * dVth_dVd;
-                        dVaux_dVb = -dVgs_eff_dVg * dVth_dVb;
+                        dVaux_dVd = -dVaux_dVg * dVth_dVd;
+                        dVaux_dVb = -dVaux_dVg * dVth_dVb;
 		  }
 		  dVaux_dVg *= dVgs_eff_dVg;
               }
@@ -2347,7 +2350,6 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
               dT7_dVd = -Vdseff * dPigcd_dVd - Pigcd * dVdseff_dVd + dT7_dVg * dVgsteff_dVd;
               dT7_dVb = -Vdseff * dPigcd_dVb - Pigcd * dVdseff_dVb + dT7_dVg * dVgsteff_dVb;
               dT7_dVg *= dVgsteff_dVg;
-              dT7_dVb *= dVbseff_dVb;
               T8 = T7 * T7 + 2.0e-4;
               dT8_dVg = 2.0 * T7;
               dT8_dVd = dT8_dVg * dT7_dVd;
@@ -2693,20 +2695,20 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
               goto finished;
           }
 	  else if (model->BSIM4v5capMod == 0)
-	  {
+	  { double dVbeff = dVbseff_dVb; /* slope of the dc Vbseff, which sqrtPhis follows */
               if (Vbseff < 0.0)
 	      {   Vbseff = Vbs;
                   dVbseff_dVb = 1.0;
               }
 	      else
 	      {   Vbseff = pParam->BSIM4v5phi - Phis;
-                  dVbseff_dVb = -dPhis_dVb;
+                  dVbseff_dVb = -dPhis_dVb * dVbeff;
               }
 
               Vfb = pParam->BSIM4v5vfbcv;
               Vth = Vfb + pParam->BSIM4v5phi + pParam->BSIM4v5k1ox * sqrtPhis; 
               Vgst = Vgs_eff - Vth;
-              dVth_dVb = pParam->BSIM4v5k1ox * dsqrtPhis_dVb; 
+              dVth_dVb = pParam->BSIM4v5k1ox * dsqrtPhis_dVb * dVbeff; 
               dVgst_dVb = -dVth_dVb;
               dVgst_dVg = dVgs_eff_dVg; 
 
@@ -2756,7 +2758,7 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
                   Two_Third_CoxWL = 2.0 * One_Third_CoxWL;
 
                   AbulkCV = Abulk0 * pParam->BSIM4v5abulkCVfactor;
-                  dAbulkCV_dVb = pParam->BSIM4v5abulkCVfactor * dAbulk0_dVb;
+                  dAbulkCV_dVb = pParam->BSIM4v5abulkCVfactor * dAbulk0_dVb * dVbeff;
 	          Vdsat = Vgst / AbulkCV;
 	          dVdsat_dVg = dVgs_eff_dVg / AbulkCV;
 	          dVdsat_dVb = - (Vdsat * dAbulkCV_dVb + dVth_dVb)/ AbulkCV; 
@@ -2914,8 +2916,8 @@ for (; model != NULL; model = BSIM4v5nextModel(model))
 			  qbulk = -(qgate - T4 * T7);
 			  T7 *= T9;
 			  T0 = 4.0 * T4 * (1.0 - T5);
-			  T12 = (-T7 * dAlphaz_dVg - here->BSIM4v5cdgb
-			      - T0 * dVdsat_dVg) * dVgs_eff_dVg;
+			  T12 = (-T7 * dAlphaz_dVg - T0 * dVdsat_dVg) * dVgs_eff_dVg
+			      - here->BSIM4v5cdgb;
 			  T11 = -T7 * dAlphaz_dVb - T10 - T0 * dVdsat_dVb;
 			  T10 = -4.0 * T4 * (T2 - 0.5 + 0.5 * T5) 
 			      - here->BSIM4v5cddb;

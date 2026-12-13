@@ -1926,7 +1926,7 @@ int Fatal_Flag = 0;
               here->BSIM4grgeltd = model->BSIM4rshg * (here->BSIM4xgw
                       + pParam->BSIM4weffCJ / 3.0 / here->BSIM4ngcon) /
                       (here->BSIM4ngcon * here->BSIM4nf *
-                      (Lnew - model->BSIM4xgl));
+                      (here->BSIM4l + model->BSIM4xl - model->BSIM4xgl));
               if (here->BSIM4grgeltd > 0.0)
                   here->BSIM4grgeltd = 1.0 / here->BSIM4grgeltd;
               else

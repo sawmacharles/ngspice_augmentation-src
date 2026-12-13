@@ -2534,8 +2534,8 @@ for (; model != NULL; model = BSIM4v7nextModel(model))
                         dVaux_dVd = 0.0;
                           dVaux_dVb = 0.0;
                   } else if (model->BSIM4v7igcMod == 2) {
-                        dVaux_dVd = -dVgs_eff_dVg * dVth_dVd;
-                        dVaux_dVb = -dVgs_eff_dVg * dVth_dVb;
+                        dVaux_dVd = -dVaux_dVg * dVth_dVd;
+                        dVaux_dVb = -dVaux_dVg * dVth_dVb;
                   }
                   dVaux_dVg *= dVgs_eff_dVg;
               }
@@ -2596,7 +2596,6 @@ for (; model != NULL; model = BSIM4v7nextModel(model))
               dT7_dVd = -Vdseff * dPigcd_dVd - Pigcd * dVdseff_dVd + dT7_dVg * dVgsteff_dVd;
               dT7_dVb = -Vdseff * dPigcd_dVb - Pigcd * dVdseff_dVb + dT7_dVg * dVgsteff_dVb;
               dT7_dVg *= dVgsteff_dVg;
-              dT7_dVb *= dVbseff_dVb;
               T8 = T7 * T7 + 2.0e-4;
               dT8_dVg = 2.0 * T7;
               dT8_dVd = dT8_dVg * dT7_dVd;

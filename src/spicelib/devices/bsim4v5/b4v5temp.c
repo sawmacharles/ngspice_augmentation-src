@@ -1559,7 +1559,7 @@ int Size_Not_Found, i;
               here->BSIM4v5grgeltd = model->BSIM4v5rshg * (here->BSIM4v5xgw
                       + pParam->BSIM4v5weffCJ / 3.0 / here->BSIM4v5ngcon) /
                       (here->BSIM4v5ngcon * here->BSIM4v5nf *
-                      (Lnew - model->BSIM4v5xgl));
+                      (here->BSIM4v5l + model->BSIM4v5xl - model->BSIM4v5xgl));
               if (here->BSIM4v5grgeltd > 0.0)
                   here->BSIM4v5grgeltd = 1.0 / here->BSIM4v5grgeltd;
               else
