@@ -25,7 +25,8 @@ static void leak(double gmin, double vt, double v, double rs, double is1,
 				 double is2, double m1, double m2, double *il, double *gl);
                  
 static void hfeta(HFETAmodel *model, HFETAinstance *here, CKTcircuit *ckt,
-                  double vgs, double vds, double *cdrain, double *gm,
+                  double vgs, double vds, double m2s, double m2d,
+                  double *cdrain, double *gm,
                   double *gds, double *capgs, double *capgd,
                   double *cgd, double *gmg, double *gmd,
                   double *cgs, double *ggs);
@@ -308,7 +309,9 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
             }
             else
                 inverse = FALSE;
-            hfeta(model,here,ckt,inverse?vgd:vgs,vds,&cdrain,&gm,&gds,&capgs,&capgd,
+            /* M2S and M2D belong to the contacts: exchange them with the terminals */
+            hfeta(model,here,ckt,inverse?vgd:vgs,vds,inverse?M2D:M2S,inverse?M2S:M2D,
+                  &cdrain,&gm,&gds,&capgs,&capgd,
                   &cgd,&gmg,&gmd,&cgs,&ggs);
             cg = cgs+cgd;
             gsd = 0;
@@ -573,7 +576,8 @@ static void leak(double gmin, double vt, double v, double rs, double is1, double
 
 
 static void hfeta(HFETAmodel *model, HFETAinstance *here, CKTcircuit *ckt,
-                  double vgs, double vds, double *cdrain, double *gm,
+                  double vgs, double vds, double m2s, double m2d,
+                  double *cdrain, double *gm,
                   double *gds, double *capgs, double *capgd,
                   double *cgd, double *gmg, double *gmd,
                   double *cgs, double *ggs)
@@ -740,13 +744,21 @@ cgd_calc:
                  
     vkneet = CK1*vsate+CK2;
     vmax   = CM1*vsate+CM2;
-    a      = pow(vds/vmax,MT2);
-    b      = pow(1+a,1/MT2);
-    vdse   = vds/b;
-    c      = pow(vdse/vkneet,MT1);
+    if(vmax > 0) {
+      a    = pow(vds/vmax,MT2);
+      b    = pow(1+a,1/MT2);
+      vdse = vds/b;
+      delvdsevmax = vdse*a/((1+a)*vmax);
+      delvdsevds  = (1-a/(1+a))/b;
+    } else {    /* channel off (vsate = 0) and no CM2 */
+      vdse = 0;
+      delvdsevmax = 0;
+      delvdsevds  = 0;
+    }
+    c      = (vkneet > 0) ? pow(vdse/vkneet,MT1) : 0;
     d      = pow(1+c,1/MT1);
     td     = TEMP+TALPHA*vdse*vdse/d;
-    e      = CONSTKoverQ*td*M2D;
+    e      = CONSTKoverQ*td*m2d;
     p      = PHIB/(CONSTboltz*td);
     f      = exp(-p);
     q      = (vgs-vdse)/e;
@@ -756,9 +768,7 @@ cgd_calc:
     delcgdvgs   = h/e;
     delcgdtd    = h*(p-q+2)/td;
     deltdvdse   = TALPHA*vdse*(2-c/(1+c))/d;
-    deltdvkneet = (td-TEMP)*c/((1+c)*vkneet);
-    delvdsevmax = vdse*a/((1+a)*vmax);
-    delvdsevds  = (1-a/(1+a))/b;
+    deltdvkneet = (vkneet > 0) ? (td-TEMP)*c/((1+c)*vkneet) : 0;
     temp        = delvsatevgt*delvgtvgs;
     dvdsevgs    = delvdsevmax*CM1*temp;
     dtdvgs      = deltdvdse*dvdsevgs+deltdvkneet*CK1*temp;
@@ -767,21 +777,22 @@ cgd_calc:
     dvdsevds    = delvdsevds+delvdsevmax*CM1*temp;
     dtdvds      = deltdvdse*dvdsevds+deltdvkneet*CK1*temp;
     *gmd        = -delcgdvgs*dvdsevds+delcgdtd*dtdvds;
+    /* gmin as at the source: both gate currents follow the same law at vds = 0,
+       where the terminals are exchanged */
+    *cgd       += ckt->CKTgmin*(vgs-vds);
+    *gmg       += ckt->CKTgmin;
+    *gmd       -= ckt->CKTgmin;
   }
 
   if(model->HFETAgatemod != 0) {  
     /* Gate-source current calculation */
     double evgs;
-    double vtn = vt*M2S;
+    double vtn = vt*m2s;
     double csat = ISO*TEMP*TEMP*exp(-PHIB/(CONSTboltz*TEMP));
-    if (vgs <= -5*vt) {
-      *ggs = -csat/vgs+ckt->CKTgmin;
-      *cgs = (*ggs)*vgs;
-    } else {
-      evgs = exp(vgs/vtn);
-      *ggs = csat*evgs/vtn+ckt->CKTgmin;
-      *cgs = csat*(evgs-1)+ckt->CKTgmin*vgs;
-    }
+    /* no flat -csat below -5*vt: it was a step in the current */
+    evgs = exp(vgs/vtn);
+    *ggs = csat*evgs/vtn+ckt->CKTgmin;
+    *cgs = csat*(evgs-1)+ckt->CKTgmin*vgs;
   }
 
   if(model->HFETAgatemod != 0 && (A1 != 0.0 || A2 != 0.0)) {
@@ -792,11 +803,17 @@ cgd_calc:
     double dvdsevgs;
     double dvdsevds;
     vmax        = CM3*vsate;
-    a           = pow(vds/vmax,MV1);
-    b           = pow(1+a,1/MV1);
-    vdse        = vds/b;
-    delvdsevmax = vdse*a/((1+a)*vmax);
-    delvdsevds  = (1-a/(1+a))/b;
+    if(vmax > 0) {
+      a           = pow(vds/vmax,MV1);
+      b           = pow(1+a,1/MV1);
+      vdse        = vds/b;
+      delvdsevmax = vdse*a/((1+a)*vmax);
+      delvdsevds  = (1-a/(1+a))/b;
+    } else {    /* channel off: vsate = 0 */
+      vdse        = 0;
+      delvdsevmax = 0;
+      delvdsevds  = 0;
+    }
     dvdsevgs    = delvdsevmax*CM3*delvsatevgt*delvgtvgs;
     dvdsevds    = delvdsevds+delvdsevmax*CM3*delvsatevgt*sigma;
     c           = vgte*vdse;
