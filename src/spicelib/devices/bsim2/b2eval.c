@@ -81,7 +81,7 @@ B2evaluate(double Vds, double Vbs, double Vgs, B2instance *here, B2model *model,
     Vth = here->pParam->B2vfb + here->pParam->B2phi + here->pParam->B2k1
         * T1s - here->pParam->B2k2 * Phisb - Eta * Vds;
     dVth_dVd = -Eta;
-    dVth_dVb = here->pParam->B2k1 * dT1s_dVb + here->pParam->B2k2 
+    dVth_dVb = here->pParam->B2k1 * dT1s_dVb - here->pParam->B2k2 * dPhisb_dVb
 	     - here->pParam->B2etaB * Vds;
 
     Vgst = Vgs - Vth;

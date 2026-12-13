@@ -228,10 +228,11 @@ B2temp(GENmodel *inModel, CKTcircuit *ckt)
                 here->pParam->One_Third_CoxWL = here->pParam->CoxWL / 3.0;
                 here->pParam->Two_Third_CoxWL = 2.0
                                * here->pParam->One_Third_CoxWL;
+                /* drawn width as in B2load */
                 here->pParam->B2GSoverlapCap = model->B2gateSourceOverlapCap
-                               * EffectiveWidth;
+                               * here->B2w;
                 here->pParam->B2GDoverlapCap = model->B2gateDrainOverlapCap
-                               * EffectiveWidth;
+                               * here->B2w;
                 here->pParam->B2GBoverlapCap = model->B2gateBulkOverlapCap
                                * EffectiveLength;
                 here->pParam->SqrtPhi = sqrt(here->pParam->B2phi);
