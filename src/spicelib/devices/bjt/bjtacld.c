@@ -110,6 +110,17 @@ BJTacLoad(GENmodel *inModel, CKTcircuit *ckt)
             *(here->BJTsubstSubstPtr)               += m * (gdsub);
             *(here->BJTsubstConSubstPtr)            += m * (-gdsub);
             *(here->BJTsubstSubstConPtr)            += m * (-gdsub);
+            if (here->BJTbaseEmitPrimePtr) {
+                /* slope of the bias dependent base resistance */
+                double gbbe = m * here->BJTgbbe;
+                double gbbc = m * here->BJTgbbc;
+                *(here->BJTbaseBasePrimePtr)      += gbbe + gbbc;
+                *(here->BJTbaseEmitPrimePtr)      -= gbbe;
+                *(here->BJTbaseColPrimePtr)       -= gbbc;
+                *(here->BJTbasePrimeBasePrimePtr) -= gbbe + gbbc;
+                *(here->BJTbasePrimeEmitPrimePtr) += gbbe;
+                *(here->BJTbasePrimeColPrimePtr)  += gbbc;
+            }
             if (model->BJTintCollResistGiven) {
                 *(here->BJTcollCXcollCXPtr)    += m *  Irci_Vrci;
                 *(here->BJTcollCXColPrimePtr)  += m * -Irci_Vrci;

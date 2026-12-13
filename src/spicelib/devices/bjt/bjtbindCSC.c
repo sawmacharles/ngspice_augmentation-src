@@ -55,6 +55,9 @@ BJTbindCSC (GENmodel *inModel, CKTcircuit *ckt)
             CREATE_KLU_BINDING_TABLE(BJTsubstSubstConPtr,      BJTsubstSubstConBinding,      BJTsubstNode,     BJTsubstConNode);
             CREATE_KLU_BINDING_TABLE(BJTbaseColPrimePtr,       BJTbaseColPrimeBinding,       BJTbaseNode,      BJTcolPrimeNode);
             CREATE_KLU_BINDING_TABLE(BJTcolPrimeBasePtr,       BJTcolPrimeBaseBinding,       BJTcolPrimeNode,  BJTbaseNode);
+            if (here->BJTbaseEmitPrimePtr) {
+                CREATE_KLU_BINDING_TABLE(BJTbaseEmitPrimePtr, BJTbaseEmitPrimeBinding, BJTbaseNode, BJTemitPrimeNode);
+            }
 
             CREATE_KLU_BINDING_TABLE(BJTcollCXcollCXPtr,       BJTcollCXcollCXBinding,       BJTcollCXNode,    BJTcollCXNode);
 
@@ -114,6 +117,9 @@ BJTbindCSCComplex (GENmodel *inModel, CKTcircuit *ckt)
             CONVERT_KLU_BINDING_TABLE_TO_COMPLEX(BJTsubstSubstConPtr,      BJTsubstSubstConBinding,      BJTsubstNode,     BJTsubstConNode);
             CONVERT_KLU_BINDING_TABLE_TO_COMPLEX(BJTbaseColPrimePtr,       BJTbaseColPrimeBinding,       BJTbaseNode,      BJTcolPrimeNode);
             CONVERT_KLU_BINDING_TABLE_TO_COMPLEX(BJTcolPrimeBasePtr,       BJTcolPrimeBaseBinding,       BJTcolPrimeNode,  BJTbaseNode);
+            if (here->BJTbaseEmitPrimePtr) {
+                CONVERT_KLU_BINDING_TABLE_TO_COMPLEX(BJTbaseEmitPrimePtr, BJTbaseEmitPrimeBinding, BJTbaseNode, BJTemitPrimeNode);
+            }
 
             CONVERT_KLU_BINDING_TABLE_TO_COMPLEX(BJTcollCXcollCXPtr,       BJTcollCXcollCXBinding,       BJTcollCXNode,    BJTcollCXNode);
 
@@ -173,6 +179,9 @@ BJTbindCSCComplexToReal (GENmodel *inModel, CKTcircuit *ckt)
             CONVERT_KLU_BINDING_TABLE_TO_REAL(BJTsubstSubstConPtr,      BJTsubstSubstConBinding,      BJTsubstNode,     BJTsubstConNode);
             CONVERT_KLU_BINDING_TABLE_TO_REAL(BJTbaseColPrimePtr,       BJTbaseColPrimeBinding,       BJTbaseNode,      BJTcolPrimeNode);
             CONVERT_KLU_BINDING_TABLE_TO_REAL(BJTcolPrimeBasePtr,       BJTcolPrimeBaseBinding,       BJTcolPrimeNode,  BJTbaseNode);
+            if (here->BJTbaseEmitPrimePtr) {
+                CONVERT_KLU_BINDING_TABLE_TO_REAL(BJTbaseEmitPrimePtr, BJTbaseEmitPrimeBinding, BJTbaseNode, BJTemitPrimeNode);
+            }
 
             CONVERT_KLU_BINDING_TABLE_TO_REAL(BJTcollCXcollCXPtr,       BJTcollCXcollCXBinding,       BJTcollCXNode,    BJTcollCXNode);
 

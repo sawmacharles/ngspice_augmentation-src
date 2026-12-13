@@ -548,6 +548,14 @@ do { if((here->ptr = SMPmakeElt(matrix, here->first, here->second)) == NULL){\
             TSTALLOC(BJTsubstSubstConPtr,BJTsubstNode,BJTsubstConNode);
             TSTALLOC(BJTbaseColPrimePtr,BJTbaseNode,BJTcolPrimeNode);
             TSTALLOC(BJTcolPrimeBasePtr,BJTcolPrimeNode,BJTbaseNode);
+            if (here->BJTbasePrimeNode != here->BJTbaseNode &&
+                    (model->BJTminBaseResistGiven || model->BJTbaseCurrentHalfResistGiven ||
+                     model->BJTtrb1Given || model->BJTtrb2Given ||
+                     model->BJTtrm1Given || model->BJTtrm2Given)) {
+                TSTALLOC(BJTbaseEmitPrimePtr,BJTbaseNode,BJTemitPrimeNode);
+            } else {
+                here->BJTbaseEmitPrimePtr = NULL;
+            }
 
             TSTALLOC(BJTcollCXcollCXPtr,BJTcollCXNode,BJTcollCXNode);
 

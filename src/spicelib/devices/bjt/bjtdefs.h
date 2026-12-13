@@ -160,6 +160,9 @@ typedef struct sBJTinstance {
                              * (base,collector prime) */
     double *BJTcolPrimeBasePtr; /* pointer to sparse matrix at
                              * (collector prime,base) */
+    double *BJTbaseEmitPrimePtr; /* pointer to sparse matrix at
+                             * (base,emitter prime), only with a base
+                             * resistance that depends on the bias */
 
     double *BJTcollCXcollCXPtr; /* pointer to sparse matrix at
                              * (collector cx,collector cx) */
@@ -191,6 +194,8 @@ typedef struct sBJTinstance {
     double BJTcapsub;
     double BJTcapbx;
     double BJTcapbcx;
+    double BJTgbbe;     /* small signal: current of the base resistance */
+    double BJTgbbc;     /* per volt of vbe and of vbc */
     double *BJTsens;
 
 #define BJTsenGpi BJTsens /* stores the perturbed values of gpi */
@@ -335,6 +340,7 @@ typedef struct sBJTinstance {
     BindElement *BJTsubstConSubstBinding ;
     BindElement *BJTsubstSubstConBinding ;
     BindElement *BJTbaseColPrimeBinding ;
+    BindElement *BJTbaseEmitPrimeBinding ;
     BindElement *BJTcolPrimeBaseBinding ;
     BindElement *BJTcollCXcollCXBinding ;
     BindElement *BJTcollCXBasePrimeBinding ;

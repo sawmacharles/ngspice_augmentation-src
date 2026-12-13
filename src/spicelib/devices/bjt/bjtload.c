@@ -770,6 +770,38 @@ next1:      vtn=vt*here->BJTtemissionCoeffF;
                         *(ckt->CKTstate0 + here->BJTcqbx) = capbx;
                         *(ckt->CKTstate0 + here->BJTcexbc) = geqcb;
                         *(ckt->CKTstate0 + here->BJTcqbcx) = Qbcx_Vbcx;
+                        /* The base resistance depends on the base charge or
+                           on the base current: its current follows vbe and
+                           vbc too.  The operating point does without these
+                           two slopes, the small signal needs them. */
+                        here->BJTgbbe = here->BJTgbbc = 0;
+                        if (here->BJTbaseEmitPrimePtr && rbpi != 0 && gx != 0) {
+                            double vbb = model->BJTtype *
+                                (*(ckt->CKTrhsOld + here->BJTbaseNode) -
+                                 *(ckt->CKTrhsOld + here->BJTbasePrimeNode));
+                            double drdvbe, drdvbc;
+                            if (here->BJTtbaseCurrentHalfResist != 0) {
+                                double x = cb/here->BJTtbaseCurrentHalfResist;
+                                double drdcb = 0;
+                                if (x > 1e-9) {
+                                    double rt = sqrt(1+14.59025*x);
+                                    double z = (rt-1)/2.4317/sqrt(x);
+                                    double dzdx = 14.59025/(2*rt*2.4317*sqrt(x)) - z/(2*x);
+                                    double t = tan(z);
+                                    double dfdz = (z < 0.01) ? -8*z/45 :
+                                        (z*t*t*t*t - (t-z)*(t*t+2*z*t*(1+t*t)))
+                                        / (z*z*t*t*t*t);
+                                    drdcb = 3*rbpi*dfdz*dzdx/here->BJTtbaseCurrentHalfResist;
+                                }
+                                drdvbe = drdcb*gpi;
+                                drdvbc = drdcb*gmu;
+                            } else {
+                                drdvbe = -rbpi*dqbdve/(qb*qb);
+                                drdvbc = -rbpi*dqbdvc/(qb*qb);
+                            }
+                            here->BJTgbbe = -gx*gx*drdvbe*vbb;
+                            here->BJTgbbc = -gx*gx*drdvbc*vbb;
+                        }
                         if(SenCond){
                             *(ckt->CKTstate0 + here->BJTcc) = cc;
                             *(ckt->CKTstate0 + here->BJTcb) = cb;
