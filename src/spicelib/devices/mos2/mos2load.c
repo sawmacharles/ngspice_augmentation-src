@@ -969,13 +969,13 @@ line610:
                         goto line1050;
                     }
 
-                    here->MOS2gds = beta1*(von-vbin-gammad*sarg1)*exp(argg*
+                    here->MOS2gds = beta1*(von-vbin-gammad*bargd)*exp(argg*
                         (lvgs-von));
                     goto line1050;
                 }
 
 
-                here->MOS2gds = beta1*(lvgs-vbin-gammad*sarg1);
+                here->MOS2gds = beta1*(lvgs-vbin-gammad*bargd);
                 goto line1050;
             }
 
