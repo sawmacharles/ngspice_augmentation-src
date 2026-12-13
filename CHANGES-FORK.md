@@ -619,3 +619,22 @@ Not changed: `mlin` and `cpmlin` with `tranmodel=0` (the default) have no delay 
 - `548bd6e13` cpmlin model=0: mode impedances from the line in air
 - `7c63b610f` tline, mlin, cpline, cpmlin: transient and attenuation
 - `fbd9d5c2e` T element: a second run in one deck read past the delay table
+
+## s174 — Short pulses through a line, source corners in shooting, diode sidewall
+
+3 commits. **This release changes results** for transients with a T element or an XSPICE line model, for `.pss method=shoot` (and the analyses on its orbit) with pulse or PWL sources, and for diodes with `jsw` in the cases below.
+
+Lines: a T element sets a breakpoint one delay after a change of slope, but with the default `rel=1` never for an edge out of a flat line. A pulse shorter than the time step then vanished at the far end without a message. Such an edge now sets a breakpoint if it is larger than a tenth of the voltage tolerance. `tline`, `mlin`, `cpline` and `cpmlin` set no breakpoints at all; they now use the same rule, for each mode of a coupled line. Time points: sines +0.4 %, most decks below +5 %, a coarse clock deck +13 % with its mean error down from 1.2 % to 0.013 %. `rel` or `abs` written on a T line decide alone, as before: `rel=1` gives the old steps.
+
+`.pss method=shoot`: each period run starts again at time 0, but a source kept the time of its next corner from the run before and set no breakpoint. The orbit depended on where the steps fell. An LC filter with a line, against its exact solution over ten settings of Points: worst 2.04 % of the ripple before, 0.28 % now. On two closed-loop bucks the output voltage and the inductor current keep their accuracy (0.005 % of the ripple); the compensator node of the current-mode one, on a mode with a multiplier of 0.994, carries an offset of about 2 uV (0.17 % of its 1.3 mV ripple, before 0.08 %), equal in both releases from Points=1000 up. The warm-up of the shooting runs at a 10x longer step, which can jump over a short dead time and end far from the orbit; if Newton then fails, the whole stabilization time is done once more at the normal step. `PSS_STALE_SOURCES=1` and `PSS_SHOOT_NO_FINE_RETRY=1` give the old behaviour.
+
+Diode sidewall current (`jsw`, `pj`):
+
+- in breakdown without `ns` it was computed at 0 V and dropped out: `is=1e-14 jsw=1e-13 bv=5 ibv=1m` gave 91 uA at -5 V, now 1 mA;
+- with `rsw` but without `ns` it followed the voltage of the bottom junction: `rs=1k rsw=1` at 0.8 V gave 0.38 mA, now 46 mA, as two separate diodes. The sidewall tunnel current (`jtunsw`) did the same;
+- with `rsw` it fell to 0 past `-bv`; it now keeps its saturation current (a separate sidewall has no breakdown);
+- with self-heating, its emission voltage and that of the recombination current stayed at the start temperature.
+
+- `99dd51ed5` .pss method=shoot: source corners set breakpoints in every period run
+- `99cbfa847` T element and XSPICE lines: a breakpoint for an edge out of a flat line
+- `4dc910dad` diode: the sidewall current uses its own voltage, emission voltage and temperature

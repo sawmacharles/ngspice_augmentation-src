@@ -10,9 +10,9 @@ without changing their results.
 - **Base:** the ngspice development branch (`pre-master-48`) at commit `aaba50ba3f49`
   (2026-09-27), kept on the branch [`upstream-base`](../../tree/upstream-base). Since `s155`
   every later upstream commit up to `47eb8ad02` (2026-11-21) is picked on top, unchanged.
-- **This fork:** 267 commits on top of that base (87 of them upstream), the branch `main`.
-  Releases are the tags `s125` … `s173`; `s173` is the latest.
-- **Size of the change** (against upstream `47eb8ad02`): 159 files, about 29 000 lines added, 1057 removed (README and CHANGES-FORK.md not counted).
+- **This fork:** 270 commits on top of that base (87 of them upstream), the branch `main`.
+  Releases are the tags `s125` … `s174`; `s174` is the latest.
+- **Size of the change** (against upstream `47eb8ad02`): 162 files, about 29 000 lines added, 1107 removed (README and CHANGES-FORK.md not counted).
 - **License:** unchanged, the ngspice licenses (see `COPYING`). Upstream authorship is kept in the
   history.
 - The full list of changes is in [CHANGES-FORK.md](CHANGES-FORK.md). The upstream ngspice
@@ -295,7 +295,7 @@ stock injected-tone route drifts toward half the switching frequency. On an idea
 
 ## How it is tested
 
-Each release was run through the full set of test suites (74 at `s173`: stability, periodic analyses, noise,
+Each release was run through the full set of test suites (76 at `s174`: stability, periodic analyses, noise,
 sensitivities, XSPICE, speed, checkpointing, Monte Carlo and yield tools), also on a build with
 AddressSanitizer, plus about 210 checks of documented example results. A fix comes with a
 "red proof": its test is run on the previous build, or with the fix switched off, and must
@@ -309,7 +309,7 @@ an analytic reference for plain transient.
 
 ## Building
 
-A Linux x86-64 binary of `s173` is attached to the [s173 release](../../releases/tag/s173)
+A Linux x86-64 binary of `s174` is attached to the [s174 release](../../releases/tag/s174)
 (extract anywhere, run `bin/ngspice-aug`). To build, Linux, same as stock ngspice:
 
 ```sh
@@ -373,3 +373,4 @@ change on its own. The tags are:
 | s171 | **Results change** for decks with `m=` both on an X line and on an instance inside its subcircuit: the two are now multiplied in every compatibility mode; before, one of them was lost without a message (stock ngspice has the same fault except with `ngbehavior=hs`). In the sky130 PDK this concerns the RF transistors, the fixed-width `res_xhigh_po` resistors and one capacitor. Also, a subcircuit defined before its use with an inner X line without `m` no longer stops with "Mismatch: 0 formal but 1 actual params" |
 | s172 | **Results change** for B and G sources that compare a parameter with a number: `(k==3)` was false for `k=3` (also 6, 7, 0.5, 2.5n and others), so the wrong branch was taken without a message; `k!=2` and `m==3` stopped the run. Two constants that differ by rounding only (1e-14 relative) now compare equal. Stock ngspice has the same fault. All other expressions give the same results bit by bit |
 | s173 | **Results change** for decks with the XSPICE line models. `cpmlin` with its default `model=0` had far too little coupling on a dielectric (impedances up to 41 % off a field solution, now 0.8 %). `tline`, `mlin`, `cpline` and `cpmlin` in transient passed an edge soon after the start at once and then showed no reflections, and the coupled ones ignored the dielectric in the delay. `a` of `tline` and `ae`, `ao` of `cpline` gave half the stated dB in AC and none in transient. Also, a T element with more than one transient run in a deck read past the end of its delay table |
+| s174 | **Results change.** Lines: a pulse shorter than the time step vanished without a message in the T element and in `tline`, `mlin`, `cpline`, `cpmlin`; it now arrives with the right area. Decks with lines get other time steps (`rel=1` on a T line gives the old ones). `.pss method=shoot`: pulse and PWL sources set no breakpoints after the first internal run, so the orbit depended on where the steps fell (up to 2.0 % of the ripple off on a filter with an exact solution, now 0.28 %); a warm-up that ends far from the orbit is done once more at the normal step. Diode: the sidewall current (`jsw`) was lost in breakdown without `ns`, and with `rsw` but no `ns` it followed the wrong voltage (0.38 mA instead of 46 mA). |
