@@ -314,7 +314,8 @@ MOS2dSetup(GENmodel *inModel, CKTcircuit *ckt)
  */
 
 	double lvbs = here->MOS2mode==1?vbs:vbd;
-	double lvds = here->MOS2mode*vds;
+	/* at 0 the channel shortening has a limit other than 0 */
+	double lvds = vds == 0.0 ? 1.0e-12 : here->MOS2mode*vds;
 	double lvgs = here->MOS2mode==1?vgs:vgd;
 	double phiMinVbs = here->MOS2tPhi - lvbs;
 	double tmp; /* a temporary variable, not used for more than */
