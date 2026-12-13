@@ -46,14 +46,14 @@ MESpzLoad(GENmodel *inModel, CKTcircuit *ckt, SPcomplex *s)
             xgd= *(ckt->CKTstate0 + here->MESqgd) ;
 
             *(here->MESdrainDrainPtr )               += m * gdpr;
-            *(here->MESgateGatePtr )                 += m * ggd+ggs;
+            *(here->MESgateGatePtr )                 += m * (ggd+ggs);
             *(here->MESgateGatePtr   )               += m * (xgd+xgs)*s->real;
             *(here->MESgateGatePtr +1)               += m * (xgd+xgs)*s->imag;
             *(here->MESsourceSourcePtr )             += m * gspr;
-            *(here->MESdrainPrimeDrainPrimePtr )     += m * gdpr+gds+ggd;
+            *(here->MESdrainPrimeDrainPrimePtr )     += m * (gdpr+gds+ggd);
             *(here->MESdrainPrimeDrainPrimePtr   )   += m * xgd*s->real;
             *(here->MESdrainPrimeDrainPrimePtr +1)   += m * xgd*s->imag;
-            *(here->MESsourcePrimeSourcePrimePtr )   += m * gspr+gds+gm+ggs;
+            *(here->MESsourcePrimeSourcePrimePtr )   += m * (gspr+gds+gm+ggs);
             *(here->MESsourcePrimeSourcePrimePtr   ) += m * xgs*s->real;
             *(here->MESsourcePrimeSourcePrimePtr +1) += m * xgs*s->imag;
             *(here->MESdrainDrainPrimePtr )          -= m * gdpr;

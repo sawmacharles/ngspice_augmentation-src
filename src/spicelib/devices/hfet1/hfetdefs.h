@@ -94,8 +94,9 @@ typedef struct sHFETAinstance {
 #define HFETAcqds  HFETAstate+21
 #define HFETAgmg   HFETAstate+22
 #define HFETAgmd   HFETAstate+23
+#define HFETAgsd   HFETAstate+24   /* d(cgs)/d(vds), reverse operation with gatemod */
 
-#define HFETAnumStates 24
+#define HFETAnumStates 25
 
 
 

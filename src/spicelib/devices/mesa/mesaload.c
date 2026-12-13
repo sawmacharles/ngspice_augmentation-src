@@ -293,7 +293,7 @@ MESAload(GENmodel *inModel, CKTcircuit *ckt)
             arg = -vgs*model->MESAdel/vts;
             earg = exp(arg);
             evgs = exp(vgs/vtes);
-            ggs  = here->MESAcsatfs*evgs/vtes+here->MESAggrwl*earg*(1-arg)+ckt->CKTgmin;
+            ggs  = here->MESAcsatfs*evgs/vtes+here->MESAggrwl*earg*(1+arg)+ckt->CKTgmin;
             cgs  = here->MESAcsatfs*(evgs-1)+here->MESAggrwl*vgs*earg+
                    ckt->CKTgmin*vgs;
             cg   = cgs;
@@ -301,7 +301,7 @@ MESAload(GENmodel *inModel, CKTcircuit *ckt)
             arg = -vgd*model->MESAdel/vtd;
             earg = exp(arg);
             evgd = exp(vgd/vted);
-            ggd  = here->MESAcsatfd*evgd/vted+here->MESAggrwl*earg*(1-arg)+ckt->CKTgmin;
+            ggd  = here->MESAcsatfd*evgd/vted+here->MESAggrwl*earg*(1+arg)+ckt->CKTgmin;
             cgd  = here->MESAcsatfd*(evgd-1)+here->MESAggrwl*vgd*earg+
                    ckt->CKTgmin*vgd;
             cg = cg+cgd;
@@ -323,6 +323,9 @@ MESAload(GENmodel *inModel, CKTcircuit *ckt)
             if(inverse) {
               cdrain = -cdrain;
               vds = -vds;
+              /* Id = -f(vgd, -vds): derivatives to vgs and vds */
+              gds += gm;
+              gm = -gm;
               SWAP(double, capgs, capgd);
             }
             /*
@@ -432,11 +435,11 @@ load:
             ceqgd = (cgd-ggd*vgd);
             *(ckt->CKTrhs + here->MESAdrainPrimeNode) += m * (-cdreq+ceqgd+ccorr);
             ceqgd = (cgdpp-ggdpp*vgdpp);
-            *(ckt->CKTrhs + here->MESAdrainPrmPrmNode) += ceqgd;
+            *(ckt->CKTrhs + here->MESAdrainPrmPrmNode) += m * ceqgd;
             ceqgs = (cgs-ggs*vgs);
             *(ckt->CKTrhs + here->MESAsourcePrimeNode) += m * (cdreq+ceqgs-ccorr);
             ceqgs = (cgspp-ggspp*vgspp);
-            *(ckt->CKTrhs + here->MESAsourcePrmPrmNode) += ceqgs;
+            *(ckt->CKTrhs + here->MESAsourcePrmPrmNode) += m * ceqgs;
 
             /*
              *    load y matrix 
@@ -497,6 +500,19 @@ load:
 #define DU      (model->MESAdu)
 #define NMAX    (model->MESAnmax)
 #define GAMMA   (model->MESAgamma)
+
+
+/* no channel charge: .ac must not read the values of an earlier bias */
+static void mesa_no_channel(MESAinstance *here)
+{
+  here->MESAdelidgch0 = 0.0;
+  here->MESAgm0 = 0.0;
+  here->MESAgm1 = 0.0;
+  here->MESAgm2 = 0.0;
+  here->MESAdelidvds0 = 0.0;
+  here->MESAdelidvds1 = 0.0;
+  here->MESAgds0 = 0.0;
+}
 
 
 static void mesa1(MESAmodel *model, MESAinstance *here, double vgs,
@@ -597,6 +613,7 @@ static void mesa1(MESAmodel *model, MESAinstance *here, double vgs,
     *gds = 0.0;
     *capgs = here->MESAcf;
     *capgd = here->MESAcf;
+    mesa_no_channel(here);
     return;
   }
   gchi     = here->MESAgchi0*mu*ns;
@@ -679,10 +696,10 @@ static void mesa1(MESAmodel *model, MESAinstance *here, double vgs,
     gdsmadd    = 0;
   }  
   here->MESAgm0 = p;
-  here->MESAgm1 = delidvsate*dvsatevgt;
+  here->MESAgm1 = delidvsate*dvsatevgt+gmmadd;
   here->MESAgm2 = dvgtvgs;
   g            = delidgch*p+here->MESAgm1;
-  *gm          = (g+gmmadd)*dvgtvgs;
+  *gm          = g*dvgtvgs;
   here->MESAgds0 = delidvsate*dvsatevds+delidgch*w+gdsmadd;
   *gds         = delidvds+here->MESAgds0;
   
@@ -794,6 +811,7 @@ static void mesa2(MESAmodel *model, MESAinstance *here, double vgs,
     *gds = 0.0;
     *capgs = here->MESAcf;
     *capgd = here->MESAcf;
+    mesa_no_channel(here);
     return;
   }
   gchi   = here->MESAgchi0*ns;
@@ -931,6 +949,7 @@ static void mesa3(MESAmodel *model, MESAinstance *here, double vgs,
     *gds = 0.0;
     *capgs = here->MESAcf;
     *capgd = here->MESAcf;
+    mesa_no_channel(here);
     return;
   }
   c      = pow(nsm/NMAX,GAMMA);
@@ -948,7 +967,8 @@ static void mesa3(MESAmodel *model, MESAinstance *here, double vgs,
   vdse   = vds*pow(1+pow(vds/vsate,MC),-1.0/MC);
   d      = pow(vds/vsate,M0);
   e      = pow(1+d,1.0/M0);
-  delidgch      = vds*(1+LAMBDA*vds)/e;
+  here->MESAdelidgch0 = vds/e;
+  delidgch      = here->MESAdelidgch0*(1+LAMBDA*vds);
   *cdrain       = gch*delidgch;
   cgcm          = 1.0/(1/model->MESAcas*D/model->MESAepsi +
                   1/model->MESAcbs*etavth/CHARGE/here->MESAn0*exp(-vgt/etavth));
@@ -969,8 +989,13 @@ static void mesa3(MESAmodel *model, MESAinstance *here, double vgs,
   a             = a*a;
   *capgd        = here->MESAcf+temp*cgc*(1-a);
   delidvsate    = (*cdrain)*d/vsate/(1+d);
-  delidvds      = gch*(1+2*LAMBDA*vds)/e-(*cdrain)*
-                  pow(vds/vsate,M0-1)/(vsate*(1+d));
+  here->MESAdelidvds0 = gch/e;
+  if(vds != 0.0)
+    here->MESAdelidvds1 = (*cdrain)*pow(vds/vsate,M0-1)/(vsate*(1+d));
+  else
+    here->MESAdelidvds1 = 0.0;
+  delidvds      = here->MESAdelidvds0*(1+2*LAMBDA*vds) -
+                  here->MESAdelidvds1;
   a             = 1+gchi*rt;
   delgchgchi    = 1.0/(a*a);
   delgchins     = here->MESAgchi0;
@@ -986,8 +1011,12 @@ static void mesa3(MESAmodel *model, MESAinstance *here, double vgs,
   p             = delgchgchi*delgchins*delnsnsm*delnsmvgt;
   delvsatevgt   = (delvsateisat*delisatisatm*(delisatmvgte*delvgtevgt +
                   delisatmgchim*here->MESAgchi0*delnsmvgt)+delvsategch*p);
-  g             = delidgch*p + delidvsate*delvsatevgt;
+  here->MESAgm0 = p;
+  here->MESAgm1 = delidvsate*delvsatevgt;
+  here->MESAgm2 = delvgtvgs;
+  g             = delidgch*p + here->MESAgm1;
   *gm           = g*delvgtvgs;
-  *gds          = delidvds + g*sigma;
+  here->MESAgds0 = g*sigma;
+  *gds          = delidvds + here->MESAgds0;
 
 }

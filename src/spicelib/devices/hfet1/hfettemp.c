@@ -20,6 +20,7 @@ HFETAtemp(GENmodel *inModel, CKTcircuit *ckt)
     HFETAinstance *here;
     double vt;
     double temp;
+    double vto;
 
     /*  loop through all the diode models */
     for( ; model != NULL; model = HFETAnextModel(model)) {
@@ -49,12 +50,13 @@ HFETAtemp(GENmodel *inModel, CKTcircuit *ckt)
             model->HFETAgf = 0;
         }
         model->HFETAdeltaSqr = model->HFETAdelta*model->HFETAdelta;
-        model->HFETAthreshold *= model->HFETAtype;
+        /* not the model value itself: this runs before every analysis */
+        vto = model->HFETAthreshold * model->HFETAtype;
 
         if(!model->HFETAvt2Given)
-          VT2 = VTO;
+          VT2 = vto;
         if(!model->HFETAvt1Given)
-          IN_VT1 = VTO+CHARGE*NMAX*DI/EPSI;
+          IN_VT1 = vto+CHARGE*NMAX*DI/EPSI;
           
         for (here = HFETAinstances(model); here != NULL ;
                 here=HFETAnextInstance(here)) {
@@ -70,7 +72,7 @@ HFETAtemp(GENmodel *inModel, CKTcircuit *ckt)
             vt      = CONSTKoverQ*TEMP;
             TLAMBDA = LAMBDA + KLAMBDA*(TEMP-ckt->CKTnomTemp);            
             TMU     = MU - KMU*(TEMP-ckt->CKTnomTemp);
-            TVTO    = VTO - KVTO*(TEMP-ckt->CKTnomTemp);
+            TVTO    = vto - KVTO*(TEMP-ckt->CKTnomTemp);
             N0      = EPSI*ETA*vt/2/CHARGE/(DI+DELTAD);
             N01     = EPSI*ETA1*vt/2/CHARGE/D1;
             if(model->HFETAeta2Given)

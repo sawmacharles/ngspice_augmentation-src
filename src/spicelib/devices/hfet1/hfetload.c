@@ -19,7 +19,7 @@ Modified: Paolo Nenzi
 /*
 #define PHIB 0.5
 */
-double diode(double);
+static double diode(double u, double *di);
 
 static void leak(double gmin, double vt, double v, double rs, double is1, 
 				 double is2, double m1, double m2, double *il, double *gl);
@@ -79,6 +79,7 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
     double ggdpp=0;
     double gmg=0;
     double gmd=0;
+    double gsd=0;
     
     int inverse;
     int icheck;
@@ -170,7 +171,9 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
                     *(ckt->CKTstate0 + here->HFETAgmg) =
                             *(ckt->CKTstate1 + here->HFETAgmg);
                     *(ckt->CKTstate0 + here->HFETAgmd) =
-                            *(ckt->CKTstate1 + here->HFETAgmd);        
+                            *(ckt->CKTstate1 + here->HFETAgmd);
+                    *(ckt->CKTstate0 + here->HFETAgsd) =
+                            *(ckt->CKTstate1 + here->HFETAgsd);
                 } else {
 #endif /* PREDICTOR */
                     /*
@@ -202,8 +205,9 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
                 delvgspp=vgspp - *(ckt->CKTstate0 + here->HFETAvgspp);
                 delvgdpp=vgdpp - *(ckt->CKTstate0 + here->HFETAvgdpp);
                 cghat= *(ckt->CKTstate0 + here->HFETAcg) + 
-                        *(ckt->CKTstate0 + here->HFETAgmg)*delvgs -
-                        *(ckt->CKTstate0 + here->HFETAgmd)*delvds +                
+                        *(ckt->CKTstate0 + here->HFETAgmg)*delvgs +
+                        (*(ckt->CKTstate0 + here->HFETAgmd) +
+                        *(ckt->CKTstate0 + here->HFETAgsd))*delvds +
                         *(ckt->CKTstate0 + here->HFETAggd)*delvgd +
                         *(ckt->CKTstate0 + here->HFETAggs)*delvgs +
                         *(ckt->CKTstate0 + here->HFETAggdpp)*delvgdpp +
@@ -212,7 +216,7 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
                         *(ckt->CKTstate0 + here->HFETAgm)*delvgs +
                         *(ckt->CKTstate0 + here->HFETAgds)*delvds -
                         *(ckt->CKTstate0 + here->HFETAggd)*delvgd -
-                        (*(ckt->CKTstate0 + here->HFETAgmg)*delvgs -
+                        (*(ckt->CKTstate0 + here->HFETAgmg)*delvgs +
                         *(ckt->CKTstate0 + here->HFETAgmd)*delvds);
                 /*
                  *   bypass if solution has not changed 
@@ -260,6 +264,7 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
                     ggspp = *(ckt->CKTstate0 + here->HFETAggspp);
                     gmg   = *(ckt->CKTstate0 + here->HFETAgmg);
                     gmd   = *(ckt->CKTstate0 + here->HFETAgmd);
+                    gsd   = *(ckt->CKTstate0 + here->HFETAgsd);
                     goto load;
                 }
                 /*
@@ -272,6 +277,8 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
              *   determine dc current and derivatives 
              */
             vds = vgs-vgd;
+            gmg = 0;   /* set by hfeta for gatemod only */
+            gmd = 0;
             if(model->HFETAgatemod == 0) {
               double arg;
               double earg;
@@ -283,7 +290,7 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
               arg = -vgs*DEL/vt;
               earg = exp(arg);
               cgs += GGRWL*vgs*earg;
-              ggs += GGRWL*earg*(1-arg);  
+              ggs += GGRWL*earg*(1+arg);  
               if(IS1D == 0 || IS2D == 0) {
                 cgd = 0;
                 ggd = 0;
@@ -292,7 +299,7 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
               arg = -vgd*DEL/vt;
               earg = exp(arg);
               cgd += GGRWL*vgd*earg;
-              ggd += GGRWL*earg*(1-arg);  
+              ggd += GGRWL*earg*(1+arg);  
             } else
               ggd = 0;
             if (vds < 0) {
@@ -301,12 +308,27 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
             }
             else
                 inverse = FALSE;
-            hfeta(model,here,ckt,vds>0?vgs:vgd,vds,&cdrain,&gm,&gds,&capgs,&capgd,
+            hfeta(model,here,ckt,inverse?vgd:vgs,vds,&cdrain,&gm,&gds,&capgs,&capgd,
                   &cgd,&gmg,&gmd,&cgs,&ggs);
             cg = cgs+cgd;
+            gsd = 0;
             if(inverse) {
               cdrain = -cdrain;
               vds = -vds;
+              /* Id = -f(vgd, -vds): derivatives to vgs and vds */
+              gds += gm;
+              gm = -gm;
+              if(model->HFETAgatemod != 0) {
+                /* hfeta returned the gate currents of the exchanged terminals */
+                temp = cgs;
+                cgs = cgd;
+                cgd = temp;
+                ggd = ggs;
+                ggs = gmg;
+                gsd = -(gmg+gmd);
+                gmg = 0;
+                gmd = 0;
+              }
               temp = capgs;
               capgs = capgd;
               capgd = temp;
@@ -419,7 +441,8 @@ int HFETAload(GENmodel *inModel, CKTcircuit *ckt)
             *(ckt->CKTstate0 + here->HFETAggspp) = ggspp;
             *(ckt->CKTstate0 + here->HFETAggdpp) = ggdpp;
             *(ckt->CKTstate0 + here->HFETAgmg)   = gmg;
-            *(ckt->CKTstate0 + here->HFETAgmd)   = gmd;            
+            *(ckt->CKTstate0 + here->HFETAgmd)   = gmd;
+            *(ckt->CKTstate0 + here->HFETAgsd)   = gsd;
 
             /*
              *    load current vector
@@ -429,14 +452,14 @@ load:
             m = here->HFETAm;
 
             ceqgd = model->HFETAtype*(cgd+cgdpp-ggd*vgd-gmg*vgs-gmd*vds-ggdpp*vgdpp);
-            ceqgs = model->HFETAtype*(cgs + cgspp - ggs*vgs - ggspp*vgspp);
+            ceqgs = model->HFETAtype*(cgs + cgspp - ggs*vgs - gsd*vds - ggspp*vgspp);
             cdreq = model->HFETAtype*(cd + cgd + cgdpp - gds*vds - gm*vgs);            
             *(ckt->CKTrhs + here->HFETAgatePrimeNode) += m * (-ceqgs-ceqgd);
             ceqgd = model->HFETAtype*(cgd-ggd*vgd-gmg*vgs-gmd*vds);
             *(ckt->CKTrhs + here->HFETAdrainPrimeNode) += m * (-cdreq+ceqgd);
             ceqgd = model->HFETAtype*(cgdpp-ggdpp*vgdpp);
             *(ckt->CKTrhs + here->HFETAdrainPrmPrmNode) += m * ceqgd;
-            ceqgs = model->HFETAtype*(cgs-ggs*vgs);
+            ceqgs = model->HFETAtype*(cgs-ggs*vgs-gsd*vds);
             *(ckt->CKTrhs + here->HFETAsourcePrimeNode) += m * (cdreq+ceqgs);
             ceqgs = model->HFETAtype*(cgspp-ggspp*vgspp);
             *(ckt->CKTrhs + here->HFETAsourcePrmPrmNode) += m * ceqgs;
@@ -449,19 +472,19 @@ load:
             *(here->HFETAsourceSourcePtr)             += m * (model->HFETAsourceConduct);
             *(here->HFETAgatePrimeGatePrimePtr)       += m * (ggd+ggs+ggspp+ggdpp+gmg+model->HFETAgateConduct);
             *(here->HFETAdrainPrimeDrainPrimePtr)     += m * (gds+ggd-gmd+model->HFETAdrainConduct+model->HFETAgf);
-            *(here->HFETAsourcePrimeSourcePrimePtr)   += m * (gds+gm+ggs+model->HFETAsourceConduct+model->HFETAgi);
+            *(here->HFETAsourcePrimeSourcePrimePtr)   += m * (gds+gm+ggs+gsd+model->HFETAsourceConduct+model->HFETAgi);
             *(here->HFETAsourcePrmPrmSourcePrmPrmPtr) += m * (model->HFETAgi+ggspp);
             *(here->HFETAdrainPrmPrmDrainPrmPrmPtr)   += m * (model->HFETAgf+ggdpp);
             *(here->HFETAdrainDrainPrimePtr)          -= m * (model->HFETAdrainConduct);
             *(here->HFETAdrainPrimeDrainPtr)          -= m * (model->HFETAdrainConduct);
             *(here->HFETAsourceSourcePrimePtr)        -= m * (model->HFETAsourceConduct);
             *(here->HFETAsourcePrimeSourcePtr)        -= m * (model->HFETAsourceConduct);
-            *(here->HFETAgatePrimeDrainPrimePtr)      += m * (-ggd+gmd);
+            *(here->HFETAgatePrimeDrainPrimePtr)      += m * (-ggd+gmd+gsd);
             *(here->HFETAdrainPrimeGatePrimePtr)      += m * (gm-ggd-gmg);
-            *(here->HFETAgatePrimeSourcePrimePtr)     -= m * (ggs+gmg+gmd);
+            *(here->HFETAgatePrimeSourcePrimePtr)     -= m * (ggs+gmg+gmd+gsd);
             *(here->HFETAsourcePrimeGatePrimePtr)     += m * (-ggs-gm);
             *(here->HFETAdrainPrimeSourcePrimePtr)    += m * (-gds-gm+gmg+gmd);
-            *(here->HFETAsourcePrimeDrainPrimePtr)    -= m * (gds);
+            *(here->HFETAsourcePrimeDrainPrimePtr)    -= m * (gds+gsd);
             *(here->HFETAsourcePrimeSourcePrmPrmPtr)  -= m * (model->HFETAgi);            
             *(here->HFETAsourcePrmPrmSourcePrimePtr)  -= m * (model->HFETAgi);
             *(here->HFETAgatePrimeSourcePrmPrmPtr)    -= m * (ggspp);
@@ -496,29 +519,48 @@ static void leak(double gmin, double vt, double v, double rs, double is1, double
     double iaprox;
     double iaprox1;
     double iaprox2;
+    double g1;
+    double g2;
+    double gaprox;
     double v0;
     double vteff = vt1 + vt2;
     double iseff = is2*pow((is1/is2),(m1/(m1+m2)));
     if(rs > 0) {
       double unorm = (v + rs*is1)/vt1 + log(rs*is1/vt1);
-      iaprox1 = vt1*diode(unorm)/rs - is1;
+      iaprox1 = vt1*diode(unorm, &g1)/rs - is1;
+      g1 /= rs;
       unorm = (v + rs*iseff)/vteff + log(rs*iseff/vteff);
-      iaprox2 = vteff*diode(unorm)/rs - iseff;
+      iaprox2 = vteff*diode(unorm, &g2)/rs - iseff;
+      g2 /= rs;
     } else {
       iaprox1 = is1*(exp(v/vt1) - 1);
       iaprox2 = iseff*(exp(v/vteff) - 1);
+      g1      = (iaprox1 + is1)/vt1;
+      g2      = (iaprox2 + iseff)/vteff;
     }
-    if((iaprox1*iaprox2) != 0.0)
+    if((iaprox1*iaprox2) != 0.0) {
       iaprox = 1./(1./iaprox1 + 1./iaprox2);
-    else
+      gaprox = iaprox*iaprox*(g1/(iaprox1*iaprox1) + g2/(iaprox2*iaprox2));
+    } else {
       iaprox = 0.5*(iaprox1 + iaprox2);
+      gaprox = 0.5*(g1 + g2);
+    }
     
     dvdi0 = rs + vt1/(iaprox+is1) + vt2/(iaprox+is2);
     v0    = rs*iaprox;
     v0   += vt1*log(iaprox/is1 + 1) + vt2*log(iaprox/is2 + 1);
     /* *il   = __max(-is1,iaprox + (v - v0)/dvdi0)*0.99999; */
-    *il   = MAX(-is1,iaprox + (v - v0)/dvdi0)*0.99999;
-    *gl = 1./(rs + vt1/(*il+is1) + vt2/(*il+is2));
+    *il   = iaprox + (v - v0)/dvdi0;
+    if(*il > -is1) {
+      /* derivative of the line above: d(v0)/d(iaprox) is dvdi0 */
+      *gl = 1./dvdi0 + (v - v0)/(dvdi0*dvdi0)*gaprox*
+            (vt1/((iaprox+is1)*(iaprox+is1)) + vt2/((iaprox+is2)*(iaprox+is2)));
+      *gl *= 0.99999;
+    } else {
+      *il = -is1;
+      *gl = gmin;
+    }
+    *il  *= 0.99999;
   } else {
     *gl = gmin;
     *il  = (*gl)*v-is1;
@@ -720,15 +762,12 @@ cgd_calc:
     temp        = delvsatevgt*delvgtvgs;
     dvdsevgs    = delvdsevmax*CM1*temp;
     dtdvgs      = deltdvdse*dvdsevgs+deltdvkneet*CK1*temp;
-    *gmg        = delcgdvgs+delcgdtd*dtdvgs;
+    *gmg        = delcgdvgs*(1-dvdsevgs)+delcgdtd*dtdvgs;
     temp        = delvsatevgt*sigma;
     dvdsevds    = delvdsevds+delvdsevmax*CM1*temp;
     dtdvds      = deltdvdse*dvdsevds+deltdvkneet*CK1*temp;
     *gmd        = -delcgdvgs*dvdsevds+delcgdtd*dtdvds;
-  } else {
-    gmg = NULL;
-    gmd = NULL;
-  }  
+  }
 
   if(model->HFETAgatemod != 0) {  
     /* Gate-source current calculation */
@@ -772,7 +811,8 @@ cgd_calc:
 }
 
 
-double diode(double u)
+/* i(u) and its derivative */
+static double diode(double u, double *di)
 {
 
 #define U0 (-2.303)
@@ -784,20 +824,27 @@ double diode(double u)
   	double b;
   	double c;
   	double i;
+  	double dit;
+  	double db;
   	double expu=exp(u);
   	
   	if(u <= U0)
     {
     	it = expu*(1-expu);
+    	dit = expu*(1-2*expu);
   	}else                                             
     {
     	b = 0.5*(u-U0);
     	it = u + A*exp((U0-u)/B) - log(b+sqrt(b*b + 0.25*C*C));
+    	dit = 1 - A/B*exp((U0-u)/B) - 0.5/sqrt(b*b + 0.25*C*C);
     }
   	
   	ut = it + log(it);
   	b = u-ut;
   	c = 1+it;
   	i = it*(1 + b/c + 0.5*b*b/c/c/c);
+  	db = 1 - dit*(1 + 1/it);
+  	*di = dit*(1 + b/c + 0.5*b*b/c/c/c) +
+  	      it*(db/c - b*dit/c/c + b*db/c/c/c - 1.5*b*b*dit/c/c/c/c);
   	return(i);
 }

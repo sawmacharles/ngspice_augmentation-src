@@ -194,12 +194,12 @@ int HFET2load(GENmodel *inModel, CKTcircuit *ckt)
         double earg = exp(arg);
         double vtn  = N*vt;
         double expe = exp(vgs/vtn);
-        ggs  = JSLW*expe/vtn+GGRLW*earg*(1-arg);
+        ggs  = JSLW*expe/vtn+GGRLW*earg*(1+arg);
         cg   = JSLW*(expe-1)+GGRLW*vgs*earg;
         arg  = -vgd*DEL/vt;
         earg = exp(arg);
         expe = exp(vgd/vtn);
-        ggd  = JSLW*expe/vtn+GGRLW*earg*(1-arg);
+        ggd  = JSLW*expe/vtn+GGRLW*earg*(1+arg);
         cgd  = JSLW*(expe-1)+GGRLW*vgd*earg;
         cg  += cgd;
       }      
@@ -208,11 +208,14 @@ int HFET2load(GENmodel *inModel, CKTcircuit *ckt)
         inverse = 1;
       } else
         inverse = 0;
-      hfeta2(model,here,ckt,vds>0?vgs:vgd,vds,&cdrain,&gm,&gds,&capgs,&capgd);
+      hfeta2(model,here,ckt,inverse?vgd:vgs,vds,&cdrain,&gm,&gds,&capgs,&capgd);
       if(inverse) {
         double temp;
         cdrain = -cdrain;
         vds = -vds;
+        /* Id = -f(vgd, -vds): derivatives to vgs and vds */
+        gds += gm;
+        gm = -gm;
         temp = capgs;
         capgs = capgd;
         capgd = temp;

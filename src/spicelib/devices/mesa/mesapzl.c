@@ -26,6 +26,9 @@ MESApzLoad(GENmodel *inModel, CKTcircuit *ckt, SPcomplex *s)
     double f;
     double lambda;
     double vds;
+    int inverse;
+    double gccorr;
+    double gks;
     double delidgch;
     double delidvds;
 
@@ -43,11 +46,18 @@ MESApzLoad(GENmodel *inModel, CKTcircuit *ckt, SPcomplex *s)
                        (1+tanh((f-here->MESAfl)/here->MESAdelf));
             vds= *(ckt->CKTstate0 + here->MESAvgs) -
                  *(ckt->CKTstate0 + here->MESAvgd);
+            /* the values below hold for the forward frame, see MESAload */
+            inverse = vds < 0;
+            vds = fabs(vds);
             delidgch = here->MESAdelidgch0*(1+lambda*vds);
             delidvds = here->MESAdelidvds0*(1+2*lambda*vds) -
                        here->MESAdelidvds1;
             gm       = (delidgch*here->MESAgm0+here->MESAgm1)*here->MESAgm2;
             gds      = delidvds+here->MESAgds0;
+            if (inverse) {
+                gds += gm;
+                gm = -gm;
+            }
 
             ggspp=*(ckt->CKTstate0 + here->MESAggspp);
             ggdpp=*(ckt->CKTstate0 + here->MESAggdpp);
@@ -62,6 +72,23 @@ MESApzLoad(GENmodel *inModel, CKTcircuit *ckt, SPcomplex *s)
             *(here->MESAsourceSourcePtr)               += m * (here->MESAsourceConduct);
             *(here->MESAgateGatePtr)                   += m * (here->MESAgateConduct);
             *(here->MESAsourcePrmPrmSourcePrmPrmPtr)   += m * (here->MESAtGi+ggspp);
+
+            /* gate current correction ag*(cgs-cgd) of the drain current */
+            if (model->MESAag != 0.0) {
+                gccorr = model->MESAag;
+                *(here->MESAdrainPrimeGatePrimePtr)    -= m * gccorr * (ggs-ggd);
+                *(here->MESAdrainPrimeSourcePrimePtr)  += m * gccorr * ggs;
+                *(here->MESAdrainPrimeDrainPrimePtr)   -= m * gccorr * ggd;
+                *(here->MESAsourcePrimeGatePrimePtr)   += m * gccorr * (ggs-ggd);
+                *(here->MESAsourcePrimeSourcePrimePtr) -= m * gccorr * ggs;
+                *(here->MESAsourcePrimeDrainPrimePtr)  += m * gccorr * ggd;
+            }
+            /* side gate: vto moves with the source voltage */
+            if (model->MESAks != 0.0) {
+                gks = model->MESAks * gm;
+                *(here->MESAdrainPrimeSourcePrimePtr)  -= m * gks;
+                *(here->MESAsourcePrimeSourcePrimePtr) += m * gks;
+            }
             *(here->MESAdrainPrmPrmDrainPrmPrmPtr)     += m * (here->MESAtGf+ggdpp);
             *(here->MESAdrainDrainPrimePtr)            -= m * (here->MESAdrainConduct);
             *(here->MESAdrainPrimeDrainPtr)            -= m * (here->MESAdrainConduct);
