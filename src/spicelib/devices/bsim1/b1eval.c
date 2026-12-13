@@ -140,6 +140,9 @@ B1evaluate(double vds, double vbs, double vgs, B1instance *here, B1model *model,
     double Temp3;
     int ChargeComputationNeeded;
     double co4v15;
+    /* The operating point keeps slopes that are altered for the sake of
+     * convergence; the small signal needs the true slopes of the current. */
+    int exact = (ckt->CKTmode & MODEINITSMSIG) != 0;
 
     if (ckt->CKTmode & (MODEAC | MODETRAN)) {
         ChargeComputationNeeded  =  1;
@@ -202,6 +205,12 @@ B1evaluate(double vds, double vbs, double vgs, B1instance *here, B1model *model,
     Arg  = MAX(( 1 + Ugs * Vgs_Vth), 1.0);
     dGdVbs  =  -0.8364 * (1-G) * (1-G);
     dAdVbs  =  0.25 * K1 / SqrtVpb *(2*dGdVbs + G/Vpb);
+    if (exact) {
+        if (vbs >= 0)       /* Vpb is constant there */
+            dVthdVbs  =  - dEtadVbs * vds;
+        if (vbs >= 0 || 1. + 0.5*G*K1/SqrtVpb < 1.0)
+            dAdVbs = 0;
+    }
 
     if( Vgs_Vth < 0 ) {
         /* cutoff */
@@ -304,7 +313,10 @@ SubthresholdComputation:
     NB  =  here->B1subthSlopeB;
     ND  =  here->B1subthSlopeD;
     N  =  N0 + NB * vbs + ND * vds; /* subthreshold slope */
-    if( N < 0.5 ) N  =  0.5;
+    if( N < 0.5 ) {
+        N  =  0.5;
+        if (exact) NB = ND = 0;
+    }
     Warg1  =  exp( - vds / CONSTvt0 );
     Wds  =  1 - Warg1;
     Wgs  =  exp( Vgs_Vth / ( N * CONSTvt0 ));
@@ -320,6 +332,7 @@ SubthresholdComputation:
 /*    if ( Temp3 > Ilimit ) Temp3=Ilimit;*/
     gm  =  gm + Temp1 * Iexp / ( N * CONSTvt0 );
     /* gds term has been modified to prevent blow up at Vds=0 */
+    if (exact) Temp3 = Temp1 * Warg2 * Wgs;
     gds = gds + Temp3 * ( -Wds / N / CONSTvt0 * (dVthdVds + 
         Vgs_Vth * ND / N ) + Warg1 / CONSTvt0 );
     gmbs  =  gmbs - Temp1 * Iexp * (dVthdVbs + Vgs_Vth * NB / N ) /  
@@ -328,10 +341,15 @@ SubthresholdComputation:
 ChargeComputation:
 
     /* Some Limiting of DC Parameters */
-    if(DrainCurrent < 0.0) DrainCurrent = 0.0;
-    if(gm < 0.0) gm = 0.0;
-    if(gds < 0.0) gds = 0.0;
-    if(gmbs < 0.0) gmbs = 0.0;
+    if(DrainCurrent < 0.0) {
+        DrainCurrent = 0.0;
+        if (exact) gm = gds = gmbs = 0.0;
+    }
+    if (!exact) {
+        if(gm < 0.0) gm = 0.0;
+        if(gds < 0.0) gds = 0.0;
+        if(gmbs < 0.0) gmbs = 0.0;
+    }
 
     WLCox = model->B1Cox * 
         (here->B1l - model->B1deltaL * 1.e-6) * 
@@ -369,9 +387,10 @@ ChargeComputation:
         Arg2 = Vgs_Vth - 0.5 * Arg1;
         Arg3 = vds - Arg1;
         Arg5 = Arg1 * Arg1;
-        dVthdVbs =  - 0.5 * K1 / SqrtVpb;
+        dVthdVbs = (vbs < 0) ? - 0.5 * K1 / SqrtVpb : 0.0;
         dAdVbs = 0.5 * K1 * (0.5 * G / Vpb - 0.8364 * (1 -G) * (1 - G) ) / 
             SqrtVpb ;
+        if (vbs >= 0) dAdVbs = 0.0;    /* Vpb is constant there */
         Ent = MAX(Arg2,1.0e-8);
         dEntdVds =  - 0.5 * A;
         dEntdVbs =  - dVthdVbs - 0.5 * vds * dAdVbs;
@@ -481,8 +500,9 @@ ChargeComputation:
         Arg2 = Vgs_Vth-0.5*Arg1;
         Arg3 = vds-Arg1;
         Arg5 = Arg1*Arg1;
-        dVthdVbs = -0.5*K1/SqrtVpb;
+        dVthdVbs = (vbs < 0) ? - 0.5 * K1 / SqrtVpb : 0.0;
         dAdVbs = 0.5*K1*(0.5*G/Vpb-0.8364*(1-G)*(1-G))/SqrtVpb;
+        if (vbs >= 0) dAdVbs = 0.0;    /* Vpb is constant there */
         Ent = MAX(Arg2,1.0e-8);
         dEntdVds = -0.5*A;
         dEntdVbs = -dVthdVbs-0.5*vds*dAdVbs;
@@ -577,9 +597,9 @@ ChargeComputation:
 
 finished:       /* returning Values to Calling Routine */
        
-    *gmPointer  =  MAX(gm,0.0);
-    *gdsPointer  =  MAX( gds, 0.0); 
-    *gmbsPointer  =  MAX(gmbs,0.0);
+    *gmPointer  =  exact ? gm : MAX(gm,0.0);
+    *gdsPointer  =  exact ? gds : MAX(gds,0.0); 
+    *gmbsPointer  =  exact ? gmbs : MAX(gmbs,0.0);
     *qgPointer  =  qg;
     *qbPointer  =  qb;
     *qdPointer  =  qd;
