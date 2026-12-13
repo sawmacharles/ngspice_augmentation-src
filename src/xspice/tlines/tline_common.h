@@ -81,6 +81,11 @@ void line_hist_put(line_hist_t **hist, int width, double time, double t_prev,
 // point being solved in them (0 unless the time step is longer than the delay).
 double line_hist_get(const line_hist_t *hist, double time, double *val);
 
+// Sharp corner (an edge out of or into a flat line) in V + z*I of any port at the
+// accepted point before the last one: its time, or -1 if there is none. It
+// reaches the other end one delay later and needs a breakpoint there.
+double line_hist_corner(const line_hist_t *hist, double z);
+
 void line_hist_delete(line_hist_t **hist);
 
 // Coupled lines: port voltages and their derivatives from the waves of both

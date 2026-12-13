@@ -170,6 +170,8 @@ enum {
 
 extern int TRApssRestore;   /* card #716, see TRApssHist */
 extern int TRAinterp(TRAinstance *here, double t);   /* card #716 */
+extern int TRAcorner(TRAinstance *here, CKTcircuit *ckt, double v1, double v2,
+                     double v3, double dt1, double dt2);
 
 #include "traext.h"
 

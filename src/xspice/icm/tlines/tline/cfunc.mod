@@ -105,6 +105,10 @@ void cm_tline (ARGS)
 			double delay = l/C0;
 			line_hist_put(hist, 4, TIME, T(1), delay, now);
 			w = line_hist_get(*hist, TIME - delay, past);
+
+			double corner = line_hist_corner(*hist, z);
+			if (corner >= 0 && corner + delay > T(1))
+				cm_analog_set_perm_bkpt(corner + delay);
 		}
 		else {
 			memcpy(past, now, sizeof(now));

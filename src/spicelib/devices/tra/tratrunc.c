@@ -70,6 +70,17 @@ TRAtrunc(GENmodel *inModel, CKTcircuit *ckt, double *timeStep)
                 tmp -= ckt->CKTtime;
                 *timeStep = MIN(*timeStep,tmp);
             }
+            else if (TRAcorner(here, ckt, v1, v2, v3,
+                        ckt->CKTdeltaOld[0], ckt->CKTdeltaOld[1]) ||
+                     TRAcorner(here, ckt, v4, v5, v6,
+                        ckt->CKTdeltaOld[0], ckt->CKTdeltaOld[1])) {
+                /* as above; a step longer than the delay is redone with it */
+                tmp = *(here->TRAdelays+3*here->TRAsizeDelay) + here->TRAtd
+                    - ckt->CKTtime;
+                if (tmp <= 0)
+                    tmp = here->TRAtd;
+                *timeStep = MIN(*timeStep,tmp);
+            }
         }
     }
     return(OK);

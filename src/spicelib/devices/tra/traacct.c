@@ -12,6 +12,30 @@ Author: 1985 Thomas L. Quarles
 #include "ngspice/suffix.h"
 
 
+/* An edge out of a flat line, or into one, at the point before the last:
+ * v1 is the value at the last point, v2 and v3 at the two before it, dt1 and
+ * dt2 the steps between them. The condition with rel=1 never sees it: the
+ * slope then changes by just the larger of the two slopes. Edges too small to
+ * matter (a tenth of the tolerance of the node voltages) do not count, or the
+ * echoes on a mismatched line would set breakpoints for ever. With rel or abs
+ * on the line only these two decide. */
+int
+TRAcorner(TRAinstance *here, CKTcircuit *ckt, double v1, double v2, double v3,
+          double dt1, double dt2)
+{
+    double d1, d2, level;
+
+    if (here->TRAreltolGiven || here->TRAabstolGiven)
+        return 0;
+    d1 = fabs((v1-v2)/dt1);
+    d2 = fabs((v2-v3)/dt2);
+    if (MIN(d1,d2) > 1e-3*MAX(d1,d2))
+        return 0;
+    level = MAX(fabs(v1),MAX(fabs(v2),fabs(v3)));
+    return MAX(fabs(v1-v2),fabs(v2-v3)) >
+        0.1*(ckt->CKTreltol*level + ckt->CKTvoltTol);
+}
+
 int
 TRAaccept(CKTcircuit *ckt, GENmodel *inModel)
 {
@@ -106,7 +130,11 @@ TRAaccept(CKTcircuit *ckt, GENmodel *inModel)
                 if( (fabs(d1-d2) >= here->TRAreltol*MAX(fabs(d1),fabs(d2))+
                         here->TRAabstol) ||
                         (fabs(d3-d4) >= here->TRAreltol*MAX(fabs(d3),fabs(d4))+
-                        here->TRAabstol) ) {
+                        here->TRAabstol) ||
+                        TRAcorner(here, ckt, v1, v2, v3,
+                            ckt->CKTdeltaOld[0], ckt->CKTdeltaOld[1]) ||
+                        TRAcorner(here, ckt, v4, v5, v6,
+                            ckt->CKTdeltaOld[0], ckt->CKTdeltaOld[1]) ) {
                     double when;
 
                     /* Derivative changed - need to schedule after delay */

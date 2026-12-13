@@ -170,6 +170,8 @@ TRAload(GENmodel *inModel, CKTcircuit *ckt)
                                     double d2 = (hh[3 * (j - 1) + q] - hh[3 * (j - 2) + q]) / (tj1 - tj2);
                                     if (fabs(d1 - d2) >= here->TRAreltol * MAX(fabs(d1), fabs(d2)) + here->TRAabstol)
                                         chg = 1;
+                                    if (TRAcorner(here, ckt, hh[3 * j + q], hh[3 * (j - 1) + q], hh[3 * (j - 2) + q], tj - tj1, tj1 - tj2))
+                                        chg = 1;
                                 }
                                 if (chg && CKTsetBreak(ckt, when))
                                     return E_INTERN;

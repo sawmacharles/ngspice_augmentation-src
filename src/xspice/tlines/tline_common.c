@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "tline_common.h"
 
@@ -94,9 +95,10 @@ void line_hist_put (line_hist_t **hist, int width, double time, double t_prev,
     }
     else {
         // The last entry is accepted now: no later call asks for a time before
-        // it minus the delay. Keep one entry at or before that time.
+        // it minus the delay. Keep one entry at or before that time, and
+        // three in all for line_hist_corner().
         double old = entry(h, h->count - 1)[0] - max_delay;
-        while (h->count > 1 && entry(h, 1)[0] <= old) {
+        while (h->count > 3 && entry(h, 1)[0] <= old) {
             h->first++;
             h->count--;
         }
@@ -129,6 +131,34 @@ double line_hist_get (const line_hist_t *h, double time, double *val)
     for (i = 1; i <= h->width; i++)
         val[i - 1] = a[i] + w * (b[i] - a[i]);
     return hi == h->count - 1 ? w : 0.0;
+}
+
+double line_hist_corner (const line_hist_t *h, double z)
+{
+    int n = h->count - 2;       // the last accepted point
+    int ports = h->width / 2, i;
+
+    // before time 0 the line is at rest
+    if (n < 1 || (n == 1 && entry(h, 0)[0] > 0))
+        return -1.0;
+    const double *c = entry(h, n), *b = entry(h, n - 1);
+    const double *a = n > 1 ? entry(h, n - 2) : b;
+
+    for (i = 1; i <= ports; i++) {
+        double va = a[i] + z * a[i + ports];
+        double vb = b[i] + z * b[i + ports];
+        double vc = c[i] + z * c[i + ports];
+        double d1 = (vc - vb) / (c[0] - b[0]);
+        double d2 = n > 1 ? (vb - va) / (b[0] - a[0]) : 0.0;
+        double level = fmax(fabs(va), fmax(fabs(vb), fabs(vc)));
+
+        // Changes far below the usual tolerance do not count, or the echoes
+        // on a mismatched line would set breakpoints for ever.
+        if (fmin(fabs(d1), fabs(d2)) <= 1e-3 * fmax(fabs(d1), fabs(d2)) &&
+                fmax(fabs(vc - vb), fabs(vb - va)) > 1e-4 * level + 1e-7)
+            return b[0];
+    }
+    return -1.0;
 }
 
 void line_hist_delete (line_hist_t **hist)

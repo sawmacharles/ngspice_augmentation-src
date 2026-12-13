@@ -198,6 +198,12 @@ void cm_cpmline (ARGS)
 					delay_e > delay_o ? delay_e : delay_o, now);
 			we = line_hist_get(*hist, TIME - delay_e, past_e);
 			wo = line_hist_get(*hist, TIME - delay_o, past_o);
+
+			double corner = line_hist_corner(*hist, zo);
+			if (corner >= 0 && corner + delay_e > T(1))
+				cm_analog_set_perm_bkpt(corner + delay_e);
+			if (corner >= 0 && corner + delay_o > T(1))
+				cm_analog_set_perm_bkpt(corner + delay_o);
 		}
 		else {
 			memcpy(past_e, now, sizeof(now));
