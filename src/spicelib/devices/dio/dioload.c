@@ -609,10 +609,21 @@ next1:
                       soft recovery with TT!=0
                       add only depletion capacitance.
                     */
-                    *(ckt->CKTstate0 + here->DIOcapCharge) =
-                            deplcharge + deplchargeSW + (here->DIOcmetal + here->DIOcpoly)*vd;
-
-                    capd = deplcap + deplcapSW + here->DIOcmetal + here->DIOcpoly;
+                    if (!model->DIOresistSWGiven) {
+                        *(ckt->CKTstate0 + here->DIOcapCharge) =
+                                deplcharge + deplchargeSW + (here->DIOcmetal + here->DIOcpoly)*vd;
+                        capd = deplcap + deplcapSW + here->DIOcmetal + here->DIOcpoly;
+                    } else {
+                        /* the sidewall has its own node, and its current does not
+                           feed Qp: keep its plain diffusion charge */
+                        *(ckt->CKTstate0 + here->DIOcapCharge) =
+                                deplcharge + (here->DIOcmetal + here->DIOcpoly)*vd;
+                        capd = deplcap + here->DIOcmetal + here->DIOcpoly;
+                        *(ckt->CKTstate0 + here->DIOcapChargeSW) =
+                                here->DIOtTransitTime*cdsw + deplchargeSW;
+                        capdsw = here->DIOtTransitTime*gdsw + deplcapSW;
+                        here->DIOcapSW = capdsw;
+                    }
                     here->DIOcap = capd;
                     /*
                       DIOcap is now equal only to depletion capacitance + overlap capacitance.
@@ -637,8 +648,8 @@ next1:
                         capd = diffcap + deplcap + here->DIOcmetal + here->DIOcpoly;
                         here->DIOcap = capd;
                         *(ckt->CKTstate0 + here->DIOcapChargeSW) =
-                                deplcapSW;
-                        capdsw = deplcapSW;
+                                here->DIOtTransitTime*cdsw + deplchargeSW;
+                        capdsw = here->DIOtTransitTime*gdsw + deplcapSW;
                         here->DIOcapSW = capdsw;
                     }
 
