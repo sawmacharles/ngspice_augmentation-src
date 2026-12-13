@@ -694,6 +694,54 @@ com_measure_when(
 
 
 /* -----------------------------------------------------------------
+ * The last point of a sweep often misses its stop value by rounding
+ * (ac dec 20 1 1meg ends at 999999.99999999045), so that a
+ * measurement at the stop value lies in no interval.  Return the
+ * index of the first point equal to `at` but for rounding when no
+ * interval contains `at`, else -1.  The tolerance is relative to the
+ * point and to the step next to it, never to the whole sweep: on a
+ * logarithmic axis that would reach far below the first point.
+ * ----------------------------------------------------------------- */
+#define MEAS_AT_RELTOL 1e-9
+
+static int
+measure_at_rounded(
+    struct dvec *dScale,        /* in : the scale */
+    int length,                 /* in : number of points */
+    double at,                  /* in : where to measure */
+    bool falling                /* in : falling intervals count too */
+    )
+{
+    int i;
+
+    if (dScale->v_length < length)
+        length = dScale->v_length;
+
+#define AT_SCL(idx) (dScale->v_compdata ? dScale->v_compdata[(idx)].cx_real \
+                                        : dScale->v_realdata[(idx)])
+    for (i = 1; i < length; i++) {
+        double s0 = AT_SCL(i - 1), s1 = AT_SCL(i);
+        if ((s0 <= at && at <= s1) || (falling && s0 >= at && at >= s1))
+            return -1;
+    }
+
+    for (i = 0; i < length; i++) {
+        double s = AT_SCL(i);
+        double size = MAX(fabs(s), fabs(at));
+        if (i > 0)
+            size = MAX(size, fabs(s - AT_SCL(i - 1)));
+        else if (length > 1)
+            size = MAX(size, fabs(AT_SCL(1) - s));
+        if (fabs(s - at) <= MEAS_AT_RELTOL * size)
+            return i;
+    }
+#undef AT_SCL
+
+    return -1;
+}
+
+
+/* -----------------------------------------------------------------
  * Function: process an AT measurement statement which has been
  * parsed into a measurement structure.  We make sure to interpolate
  * the value when appropriate.
@@ -704,7 +752,7 @@ measure_at(
     double at                   /* in: time to perform measurement */
     )
 {
-    int i;
+    int i, i_at;
     double value, pvalue, svalue, psvalue;
     bool ac_check = FALSE, sp_check = FALSE, dc_check = FALSE, tran_check = FALSE;
     struct dvec *d, *dScale;
@@ -751,6 +799,8 @@ measure_at(
         }
     }
 
+    i_at = measure_at_rounded(dScale, d->v_length, at, dc_check);
+
     for (i = 0; i < d->v_length; i++) {
         if (ac_check) {
             if (d->v_compdata) {
@@ -775,6 +825,11 @@ measure_at(
         } else {
             value = d->v_realdata[i];
             svalue = dScale->v_realdata[i];
+        }
+
+        if (i == i_at) {
+            meas->m_measured = value;
+            return MEASUREMENT_OK;
         }
 
         if ((i > 0) && (psvalue <= at) && (svalue >= at)) {
@@ -847,6 +902,11 @@ measure_deriv_at(
                         get_value(meas, d, (idx)) : d->v_realdata[(idx)])
 #define DERIV_SCL(idx) (dScale->v_compdata ? dScale->v_compdata[(idx)].cx_real \
                                            : dScale->v_realdata[(idx)])
+
+    /* a stop value missed by rounding: take the point itself */
+    i = measure_at_rounded(dScale, d->v_length, at, TRUE);
+    if (i >= 0)
+        at = DERIV_SCL(i);
 
     /* find the interval [j-1, j] bracketing `at` */
     for (j = 1; j < d->v_length; j++) {
