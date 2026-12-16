@@ -691,3 +691,17 @@ Not changed: SOI levels 10, 56 and 57 tie a floating body to the terminal named 
 - `886ebc67b` BSIM3 3.0: NGATE without VTH0, temperature of the NOIMOD=2 flicker noise
 - `bf645b62c` MOS2: output conductance at VDS = 0 exactly
 - `b6c7fef5c` BSIM4 4.5: slope of the saturation field with LAMBDA
+
+## s177 — Smaller waveform files; BSIM1, SOI and MOS2 at VDS = 0
+
+4 commits. Results change for the decks below (`.ac`, `.noise`, `.pz` only).
+
+- **Smaller raw files.** `set rawsingle` before `write` stores the values as 32-bit floats (relative error below 6e-8); the scale (time or frequency) stays 64-bit, and the header flag `single` says so. Half the size. A `write` or `load` file name ending in `.zst`, `.xz` or `.gz` goes through that program, so the plain file never reaches the disk; the inside is an ordinary raw file. On a 25 MB transient file: 12.6 MB with `rawsingle`, 1.6 MB with `rawsingle` and `.raw.zst`. Readers that do not know the `single` flag misread such a file.
+- **BSIM1** (level 4): the output conductance near VDS = 0 at and below threshold was off by 2 % (a fault of s176's own fix).
+- **SOI** levels 10, 56 and 57: the parasitic bipolar transistor was left out at VDS = 0 exactly.
+- **MOS2** with a forward biased body: the output conductance at VDS = 0 took the value of the body term in place of its slope (half the right value in one case).
+
+- `797480f7e` BSIM1: output conductance near VDS = 0 at and below threshold
+- `fdd14ea2f` SOI 10, 56, 57: parasitic bipolar transistor at VDS = 0 exactly
+- `69691ed58` MOS2: output conductance at VDS = 0 with a forward biased body
+- `5ecc5e725` write/load: 32-bit raw values (set rawsingle) and compressed raw files
