@@ -39,11 +39,115 @@ int raw_prec = -1;        /* How many sigfigs to use, default 15 (max).  */
 /* Write a raw file with the 'write' command.  We write everything in the plot pointed to.
    Writing a raw file in batch mode is handled by fileInit_pass1() and fileInit_pass2()
    in outitf.c */
+/* Compressed raw files (#3753): a name ending in .zst, .xz or .gz is written
+ * through, and read from, that compressor, so the plain file never reaches the
+ * disk.  The bytes inside are an ordinary raw file. */
+static const char *
+raw_compressor(const char *name)
+{
+    size_t n = strlen(name);
+    if (n > 4 && cieq(name + n - 4, ".zst"))
+        return "zstd -q";
+    if (n > 3 && cieq(name + n - 3, ".xz"))
+        return "xz -T1";
+    if (n > 3 && cieq(name + n - 3, ".gz"))
+        return "gzip";
+    return NULL;
+}
+
+#if defined(HAVE_POPEN) && defined(SIGPIPE)
+#include <signal.h>
+/* A compressor that dies (full disk, no such folder) must not kill ngspice by SIGPIPE. */
+static void (*raw_oldpipe)(int);
+#endif
+
+/* mode: 'r', 'w' or 'a'.  *piped tells raw_close how to close it. */
+static FILE *
+raw_open(const char *name, char mode, bool binary, bool *piped)
+{
+    const char *z = raw_compressor(name);
+    *piped = FALSE;
+    if (!z) {
+        const char *m = mode == 'r' ? "rb" : mode == 'a' ? (binary ? "ab" : "a") : (binary ? "wb" : "w");
+        return fopen(name, m);
+    }
+#ifdef HAVE_POPEN
+    {
+        FILE *fp;
+        char *cmd;
+        if (strchr(name, '\'') || strchr(name, '\n')) {
+            fprintf(cp_err, "Error: a compressed raw file name may not hold a quote: %s\n", name);
+            return NULL;
+        }
+        if (mode == 'r')
+            cmd = tprintf("%s -dc '%s'", z, name);
+        else
+            cmd = tprintf("%s -c %s '%s'", z, mode == 'a' ? ">>" : ">", name);
+        fflush(NULL);
+#if defined(_WIN32) && !defined(__CYGWIN__)
+        fp = popen(cmd, mode == 'r' ? "rb" : "wb");
+#else
+        fp = popen(cmd, mode == 'r' ? "r" : "w");
+#endif
+        if (fp) {
+            *piped = TRUE;
+#ifdef SIGPIPE
+            raw_oldpipe = signal(SIGPIPE, SIG_IGN);
+#endif
+        }
+        else
+            fprintf(cp_err, "Error: could not start: %s\n", cmd);
+        tfree(cmd);
+        return fp;
+    }
+#else
+    fprintf(cp_err, "Error: compressed raw files are not available in this build: %s\n", name);
+    return NULL;
+#endif
+}
+
+static int
+raw_close(FILE *fp, bool piped, const char *name)
+{
+#ifdef HAVE_POPEN
+    if (piped) {
+        int st = pclose(fp);
+#ifdef SIGPIPE
+        (void) signal(SIGPIPE, raw_oldpipe);
+#endif
+        if (st != 0) {
+            fprintf(cp_err, "Error: the compressor for %s failed (status %d)\n", name, st);
+            return 1;
+        }
+        return 0;
+    }
+#else
+    NG_IGNORE(piped);
+#endif
+    if (fclose(fp) != 0) {
+        perror(name);
+        return 1;
+    }
+    return 0;
+}
+
+/* One value of the binary data: double, or float when 'single' (#3753). */
+static void
+raw_put(double d, bool single, FILE *fp)
+{
+    if (single) {
+        float f = (float) d;
+        (void) fwrite(&f, sizeof(float), 1, fp);
+    } else {
+        (void) fwrite(&d, sizeof(double), 1, fp);
+    }
+}
+
 void raw_write(char *name, struct plot *pl, bool app, bool binary)
 {
     FILE *fp;
     bool realflag = TRUE, writedims;
-    bool raw_padding;
+    bool raw_padding, single, sgl, piped;
     int length, numdims, dims[MAXDIMS];
     int nvars, i, j, prec;
     struct dvec *v, *lv;
@@ -56,6 +160,8 @@ void raw_write(char *name, struct plot *pl, bool app, bool binary)
 
     raw_padding = !cp_getvar("nopadding", CP_BOOL, NULL, 0);
     keepbranch = cp_getvar("keep#branch", CP_BOOL, NULL, 0);
+    /* set rawsingle: binary values as 32 bit floats, the scale stays 64 bit (#3753) */
+    single = binary && cp_getvar("rawsingle", CP_BOOL, NULL, 0);
 
     /* Why bother printing out an empty plot? */
     if (!pl->pl_dvecs) {
@@ -72,14 +178,14 @@ void raw_write(char *name, struct plot *pl, bool app, bool binary)
 
     /* - Binary file binary write -  hvogt 15.03.2000 ---------------------*/
     if (binary) {
-        if ((fp = fopen(name, app ? "ab" : "wb")) == NULL) {
+        if ((fp = raw_open(name, app ? 'a' : 'w', TRUE, &piped)) == NULL) {
             perror(name);
             return;
         }
         fprintf(cp_out, "binary raw file \"%s\"\n", name);
     }
     else {
-        if ((fp = fopen(name, app ? "a" : "w")) == NULL) {
+        if ((fp = raw_open(name, app ? 'a' : 'w', FALSE, &piped)) == NULL) {
             perror(name);
             return;
         }
@@ -116,8 +222,8 @@ void raw_write(char *name, struct plot *pl, bool app, bool binary)
     if (ft_sim) /* not available when old app ngscovert is made */
         fprintf(fp, "Command: %s-%s, Build %s\n", ft_sim->simulator, ft_sim->version, Spice_Build_Date);
     fprintf(fp, "Plotname: %s\n", pl->pl_name);
-    fprintf(fp, "Flags: %s%s\n",
-            realflag ? "real" : "complex", raw_padding ? "" : " unpadded");
+    fprintf(fp, "Flags: %s%s%s\n",
+            realflag ? "real" : "complex", raw_padding ? "" : " unpadded", single ? " single" : "");
     fprintf(fp, "No. Variables: %d\n", nvars);
     fprintf(fp, "No. Points: %d\n", length);
     if (numdims > 1) {
@@ -224,34 +330,35 @@ void raw_write(char *name, struct plot *pl, bool app, bool binary)
         fprintf(fp, "Binary:\n");
         for (i = 0; i < length; i++) {
             for (v = pl->pl_dvecs; v; v = v->v_next) {
+                sgl = single && v != pl->pl_dvecs;
                 /* Don't run off the end of this vector's data. */
                 if (i < v->v_length) {
                     if (realflag) {
                         dd = (isreal(v) ? v->v_realdata[i] :
                               realpart(v->v_compdata[i]));
-                        (void) fwrite(&dd, sizeof(double), 1, fp);
+                        raw_put(dd, sgl, fp);
                     }
                     else if (isreal(v)) {
                         dd = v->v_realdata[i];
-                        (void) fwrite(&dd, sizeof(double), 1, fp);
+                        raw_put(dd, sgl, fp);
                         dd = 0.0;
-                        (void) fwrite(&dd, sizeof(double), 1, fp);
+                        raw_put(dd, sgl, fp);
                     }
                     else {
                         dd = realpart(v->v_compdata[i]);
-                        (void) fwrite(&dd, sizeof(double), 1, fp);
+                        raw_put(dd, sgl, fp);
                         dd = imagpart(v->v_compdata[i]);
-                        (void) fwrite(&dd, sizeof(double), 1, fp);
+                        raw_put(dd, sgl, fp);
                     }
                 }
                 else if (raw_padding) {
                     dd = 0.0;
                     if (realflag) {
-                        (void) fwrite(&dd, sizeof(double), 1, fp);
+                        raw_put(dd, sgl, fp);
                     }
                     else {
-                        (void) fwrite(&dd, sizeof(double), 1, fp);
-                        (void) fwrite(&dd, sizeof(double), 1, fp);
+                        raw_put(dd, sgl, fp);
+                        raw_put(dd, sgl, fp);
                     }
                 }
             }
@@ -291,7 +398,7 @@ void raw_write(char *name, struct plot *pl, bool app, bool binary)
             (void) putc('\n', fp);
         }
     }
-    (void) fclose(fp);
+    (void) raw_close(fp, piped, name);
 } /* end of function raw_write */
 
 
@@ -332,7 +439,7 @@ raw_read(char *name) {
     char buf[BSIZE_SP], *s, *t, *r;
     int flags = 0, nvars = 0, npoints = 0, i, j;
     int ndimpoints, numdims = 0, dims[MAXDIMS];
-    bool raw_padded = TRUE, is_ascii = FALSE;
+    bool raw_padded = TRUE, is_ascii = FALSE, single = FALSE, piped;
     double junk;
     struct dvec *v, *nv;
     struct variable *vv;
@@ -340,7 +447,7 @@ raw_read(char *name) {
     FILE *fp, *lastin, *lastout, *lasterr;
 
 
-    if ((fp = fopen(name, "rb")) == NULL) {
+    if ((fp = raw_open(name, 'r', TRUE, &piped)) == NULL) {
         perror(name);
         return NULL;
     }
@@ -400,6 +507,7 @@ raw_read(char *name) {
             date = NULL;
             title = NULL;
             flags = VF_PERMANENT;
+            single = FALSE;
             nvars = npoints = 0;
         } else if (ciprefix("flags:", buf)) {
             s = SKIP(buf);
@@ -412,6 +520,8 @@ raw_read(char *name) {
                     raw_padded = FALSE;
                 else if (cieq(t, "padded"))
                     raw_padded = TRUE;
+                else if (cieq(t, "single"))
+                    single = TRUE;
                 else
                     fprintf(cp_err, "Warning: unknown flag %s\n", t);
 
@@ -663,33 +773,29 @@ raw_read(char *name) {
                         }
                     }
                 } else {
-                    /* It's a Binary file. */
+                    /* It's a Binary file.  'single': all but the first variable are floats (#3753). */
                     for (v = curpl->pl_dvecs; v; v = v->v_next) {
+                        int nv1 = (flags & VF_REAL) ? 1 : 2, k;
+                        double val[2];
+                        bool sg = single && v != curpl->pl_dvecs;
+                        if (i >= v->v_length && !raw_padded)
+                            continue;
+                        for (k = 0; k < nv1; k++) {
+                            if (sg) {
+                                float f;
+                                if (fread(&f, sizeof(float), 1, fp) != 1)
+                                    GETOUT();
+                                val[k] = f;
+                            } else if (fread(&val[k], sizeof(double), 1, fp) != 1) {
+                                GETOUT();
+                            }
+                        }
                         if (i < v->v_length) {
                             if (flags & VF_REAL) {
-                                if (fread(&v->v_realdata[i],
-                                          sizeof(double), 1, fp) != 1)
-                                    GETOUT();
+                                v->v_realdata[i] = val[0];
                             } else {
-                                if (fread(&v->v_compdata[i].cx_real,
-                                          sizeof(double), 1, fp) != 1)
-                                    GETOUT();
-                                if (fread(&v->v_compdata[i].cx_imag,
-                                          sizeof(double), 1, fp) != 1)
-                                    GETOUT();
-                            }
-                        } else if (raw_padded) {
-                            if (flags & VF_REAL) {
-                                if (fread(&junk,
-                                          sizeof(double), 1, fp) != 1)
-                                    GETOUT();
-                            } else {
-                                if (fread(&junk,
-                                          sizeof(double), 1, fp) != 1)
-                                    GETOUT();
-                                if (fread(&junk,
-                                          sizeof(double), 1, fp) != 1)
-                                    GETOUT();
+                                v->v_compdata[i].cx_real = val[0];
+                                v->v_compdata[i].cx_imag = val[1];
                             }
                         }
                     }
@@ -724,7 +830,7 @@ raw_read(char *name) {
     cp_curin = lastin;
     cp_curout = lastout;
     cp_curerr = lasterr;
-    (void) fclose(fp);
+    (void) raw_close(fp, piped, name);
     return (plots);
 }
 
