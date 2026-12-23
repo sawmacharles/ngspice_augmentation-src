@@ -705,3 +705,11 @@ Not changed: SOI levels 10, 56 and 57 tie a floating body to the terminal named 
 - `fdd14ea2f` SOI 10, 56, 57: parasitic bipolar transistor at VDS = 0 exactly
 - `69691ed58` MOS2: output conductance at VDS = 0 with a forward biased body
 - `5ecc5e725` write/load: 32-bit raw values (set rawsingle) and compressed raw files
+
+## s178 — New eigenvalue routine for the shooting `.pss`
+
+1 commit. Results do not change, except in the last digits of Floquet multipliers that are rounding noise.
+
+- **`.pss method=shoot`:** the eigenvalues of the monodromy matrix come from a routine written anew (Householder reduction to Hessenberg form, implicit double-shift QR). Checked against LAPACK on 13 families of matrices; matrices with very small or very large entries, where the former routine failed, work.
+
+- `080c759ee` pss: new eigenvalue routine for the Floquet multipliers
